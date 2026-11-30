@@ -6,20 +6,29 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./SPEC.md": "./SPEC.md",
     "./schemas/*": "./schemas/*"
   },
+  "bin": {
+    "course-spec": "./dist/cli.js"
+  },
   "files": [
-    "src/*.ts",
-    "!src/*.test.ts",
+    "dist",
     "SPEC.md",
     "schemas",
     "skills"
   ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
   },
   "peerDependencies": {
     "zod": "^4.5.4"
@@ -28,7 +37,6 @@
     "@types/node": "22.20.5",
     "typescript": "7.0.2",
     "vitest": "4.1.11",
-    "yaml": "2.9.1",
     "zod": "4.5.4"
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { courseFrontmatterSchema, exerciseFrontmatterSchema } from "./schemas";
+import { courseFrontmatterSchema, exerciseFrontmatterSchema } from "./schemas.js";
 
 // The JSON Schemas in schemas/ are generated from the Zod schemas, for
 // consumers that don't use TypeScript. Run `npx vitest run -u` to regenerate.
