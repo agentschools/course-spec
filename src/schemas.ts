@@ -63,10 +63,7 @@ export const INTERACTION_LIMITS = {
 
 const limit = (max: number) => `Keep it to ${max.toLocaleString("en-US")} characters or fewer.`;
 
-export const interactionIdSchema = z.string().min(1).max(64).regex(namePattern, nameError).meta({
-  description: "Stable ID, unique within the exercise (or within its tag, for choices and targets). Same rules as a slug.",
-  example: "stop-mixing",
-});
+const interactionIdSchema = z.string().min(1).max(64).regex(namePattern, nameError);
 
 /** Markdown source: `<prompt>`, `<explanation>`, `<goal>`, and `<sample-answer>`. */
 const promptSchema = z.string().min(1).max(INTERACTION_LIMITS.prompt, limit(INTERACTION_LIMITS.prompt));
@@ -87,7 +84,7 @@ const rubricSchema = z
 
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
 
-export const questionSchema = z.strictObject({
+const questionSchema = z.strictObject({
   type: z.literal("question"),
   id: interactionIdSchema.optional(),
   prompt: promptSchema,
@@ -95,7 +92,7 @@ export const questionSchema = z.strictObject({
   sampleAnswer: longTextSchema.optional(),
 });
 
-export const quizSchema = z
+const quizSchema = z
   .strictObject({
     type: z.literal("quiz"),
     id: interactionIdSchema,
@@ -128,7 +125,7 @@ export const quizSchema = z
     if (!unique(quiz.choices.map((choice) => choice.id))) issue("Give every <choice> a different id.", ["choices"]);
   });
 
-export const matchingSchema = z
+const matchingSchema = z
   .strictObject({
     type: z.literal("matching"),
     id: interactionIdSchema,
@@ -158,7 +155,7 @@ export const matchingSchema = z
     });
   });
 
-export const teachBackSchema = z.strictObject({
+const teachBackSchema = z.strictObject({
   type: z.literal("teach-back"),
   id: interactionIdSchema,
   prompt: promptSchema,
@@ -166,7 +163,7 @@ export const teachBackSchema = z.strictObject({
   sampleAnswer: longTextSchema.optional(),
 });
 
-export const verbatimSchema = z.strictObject({
+const verbatimSchema = z.strictObject({
   type: z.literal("verbatim"),
   content: z.string().min(1, "Add the prose to deliver as written."),
 });
@@ -180,8 +177,3 @@ export const interactionSchema = z.discriminatedUnion("type", [
 ]);
 
 export type Interaction = z.infer<typeof interactionSchema>;
-export type Question = z.infer<typeof questionSchema>;
-export type Quiz = z.infer<typeof quizSchema>;
-export type Matching = z.infer<typeof matchingSchema>;
-export type TeachBack = z.infer<typeof teachBackSchema>;
-export type Verbatim = z.infer<typeof verbatimSchema>;

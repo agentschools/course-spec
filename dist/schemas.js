@@ -49,10 +49,7 @@ export const INTERACTION_LIMITS = {
     longText: 2048,
 };
 const limit = (max) => `Keep it to ${max.toLocaleString("en-US")} characters or fewer.`;
-export const interactionIdSchema = z.string().min(1).max(64).regex(namePattern, nameError).meta({
-    description: "Stable ID, unique within the exercise (or within its tag, for choices and targets). Same rules as a slug.",
-    example: "stop-mixing",
-});
+const interactionIdSchema = z.string().min(1).max(64).regex(namePattern, nameError);
 /** Markdown source: `<prompt>`, `<explanation>`, `<goal>`, and `<sample-answer>`. */
 const promptSchema = z.string().min(1).max(INTERACTION_LIMITS.prompt, limit(INTERACTION_LIMITS.prompt));
 const longTextSchema = z.string().min(1).max(INTERACTION_LIMITS.longText, limit(INTERACTION_LIMITS.longText));
@@ -68,14 +65,14 @@ const rubricSchema = z
     .min(1, "Add at least one <criterion>.")
     .max(INTERACTION_LIMITS.criteria.max, `Use at most ${INTERACTION_LIMITS.criteria.max} criteria.`);
 const unique = (ids) => new Set(ids).size === ids.length;
-export const questionSchema = z.strictObject({
+const questionSchema = z.strictObject({
     type: z.literal("question"),
     id: interactionIdSchema.optional(),
     prompt: promptSchema,
     goal: longTextSchema.optional(),
     sampleAnswer: longTextSchema.optional(),
 });
-export const quizSchema = z
+const quizSchema = z
     .strictObject({
     type: z.literal("quiz"),
     id: interactionIdSchema,
@@ -111,7 +108,7 @@ export const quizSchema = z
     if (!unique(quiz.choices.map((choice) => choice.id)))
         issue("Give every <choice> a different id.", ["choices"]);
 });
-export const matchingSchema = z
+const matchingSchema = z
     .strictObject({
     type: z.literal("matching"),
     id: interactionIdSchema,
@@ -141,14 +138,14 @@ export const matchingSchema = z
         }
     });
 });
-export const teachBackSchema = z.strictObject({
+const teachBackSchema = z.strictObject({
     type: z.literal("teach-back"),
     id: interactionIdSchema,
     prompt: promptSchema,
     rubric: rubricSchema,
     sampleAnswer: longTextSchema.optional(),
 });
-export const verbatimSchema = z.strictObject({
+const verbatimSchema = z.strictObject({
     type: z.literal("verbatim"),
     content: z.string().min(1, "Add the prose to deliver as written."),
 });
