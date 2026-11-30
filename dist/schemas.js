@@ -145,14 +145,9 @@ const teachBackSchema = z.strictObject({
     rubric: rubricSchema,
     sampleAnswer: longTextSchema.optional(),
 });
-const verbatimSchema = z.strictObject({
-    type: z.literal("verbatim"),
-    content: z.string().min(1, "Add the prose to deliver as written."),
-});
 export const componentSchema = z.discriminatedUnion("type", [
     questionSchema,
     quizSchema,
     matchingSchema,
     teachBackSchema,
-    verbatimSchema,
 ]);

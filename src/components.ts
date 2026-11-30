@@ -77,7 +77,7 @@ export function parseComponents(markdown: string): {
     }
 
     const component = result.data;
-    if (component.type !== "verbatim" && component.id !== undefined) {
+    if (component.id !== undefined) {
       const first = ids.get(component.id);
       if (first !== undefined) {
         report(root.start, "duplicate-component-id", `The id "${component.id}" is already used on line ${first}.`);
@@ -132,7 +132,6 @@ const roots: Record<string, TagSpec> = {
     children: { prompt: one, target: many, item: many, explanation: optional },
   },
   "course-teach-back": { content: "container", attributes: { id: "required" }, children: { prompt: one, rubric: one, "sample-answer": optional } },
-  "course-verbatim": { content: "markdown", attributes: {} },
 };
 
 const children: Record<string, TagSpec> = {
@@ -227,12 +226,6 @@ function checkPlacement(markdown: string, root: Element, report: Report): void {
 
   if (!/^ {0,3}$/.test(before) || afterOpen.trim() !== "") {
     report(root.start, "component-syntax", `Put <${root.name}> on a line of its own.`);
-  } else if (root.name === "course-verbatim") {
-    // Without blank lines, CommonMark treats the prose as raw HTML instead of Markdown.
-    const inner = markdown.slice(root.contentStart, root.contentEnd);
-    if (!/^[ \t]*\n[ \t]*\n/.test(inner) || !/\n[ \t]*\n[ \t]*$/.test(inner)) {
-      report(root.start, "component-syntax", "Add a blank line after <course-verbatim> and before </course-verbatim>.");
-    }
   }
   const previousLine = markdown.slice(markdown.lastIndexOf("\n", Math.max(lineStart - 2, 0)) + 1, Math.max(lineStart - 1, 0));
   if (lineStart > 0 && previousLine.trim() !== "") {
@@ -281,7 +274,7 @@ function build(
       continue;
     }
     ok = checkElement(markdown, child, childSpec, report) && ok;
-    for (const grandchild of child.children) {
+    for (const grandchild of childSpec.content === "container" ? child.children : []) {
       const grandchildSpec = childSpec.children?.[grandchild.name] ? children[grandchild.name] : undefined;
       if (grandchildSpec === undefined) {
         report(grandchild.start, "component-unknown", `<${grandchild.name}> isn't allowed in <${child.name}>.`);
@@ -351,9 +344,6 @@ function build(
       set("prompt", "prompt");
       rubric();
       set("sampleAnswer", "sample-answer");
-      break;
-    case "course-verbatim":
-      data.content = text(root);
       break;
   }
 

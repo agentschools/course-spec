@@ -95,7 +95,7 @@ How many more minutes?
     });
   });
 
-  it("parses matching, teach-back, and verbatim", () => {
+  it("parses matching and teach-back", () => {
     expect(
       only(`<course-matching id="which-bowl">
   <prompt>Which bowl?</prompt>
@@ -118,18 +118,13 @@ How many more minutes?
 </course-teach-back>
 `),
     ).toEqual({ type: "teach-back", id: "bake-again", prompt: "How would you tell a friend?", rubric: ["Stop folding when no dry flour remains."] });
-
-    expect(only("<course-verbatim>\n\nThis cake contains **wheat**.\n\n</course-verbatim>\n")).toEqual({
-      type: "verbatim",
-      content: "This cake contains **wheat**.",
-    });
   });
 
   it("returns lines and offsets for each block", () => {
-    const markdown = "# Title\n\n<course-verbatim>\n\nSay this.\n\n</course-verbatim>\n\nAfter.\n";
+    const markdown = "# Title\n\n<course-question>\n  <prompt>Q?</prompt>\n</course-question>\n\n---\n";
     const [block] = parse(markdown).components;
     expect(block).toMatchObject({ line: 3 });
-    expect(markdown.slice(block!.start, block!.end)).toBe("<course-verbatim>\n\nSay this.\n\n</course-verbatim>");
+    expect(markdown.slice(block!.start, block!.end)).toBe("<course-question>\n  <prompt>Q?</prompt>\n</course-question>");
   });
 
   it("ignores tags in code fences, inline code, and comments, and other HTML", () => {
@@ -184,14 +179,14 @@ describe("parseComponents forward compatibility", () => {
 describe("parseComponents problems", () => {
   it("reports unknown tags, children, and attributes", () => {
     expect(messages('<course-poll id="x">\n</course-poll>\n')).toEqual([
-      "1 component-unknown: Unknown tag <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>, <course-verbatim>.",
+      "1 component-unknown: Unknown tag <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>.",
     ]);
     expect(messages('<course-quiz id="x" mode="practice">\n  <prompt>Q?</prompt>\n  <hint>H</hint>\n  <answer>A</answer>\n</course-quiz>\n')).toEqual([
       "1 component-unknown: <course-quiz> doesn't take mode.",
       "3 component-unknown: <hint> isn't allowed in <course-quiz>.",
     ]);
-    expect(messages("<course-verbatim>\n\nSay <b>this</b>.\n\n</course-verbatim>\n")).toEqual([
-      "3 component-syntax: <b> isn't allowed in <course-verbatim>. Use Markdown instead of HTML.",
+    expect(messages("<course-question>\n<prompt>\n\nSay <b>this</b>.\n\n</prompt>\n</course-question>\n")).toEqual([
+      "4 component-syntax: <b> isn't allowed in <prompt>. Use Markdown instead of HTML.",
     ]);
   });
 
@@ -262,7 +257,7 @@ describe("parseComponents problems", () => {
     ]);
     expect(messages("</course-quiz>\n")).toEqual(["1 component-syntax: </course-quiz> has no opening tag."]);
     expect(messages('<course-quiz id="a>\n')).toEqual(["1 component-syntax: This tag isn't well formed. Check its quotes and closing >."]);
-    expect(messages("<course-verbatim/>\n")).toEqual(["1 component-syntax: Close <course-verbatim> with </course-verbatim> instead of />."]);
+    expect(messages("<course-question/>\n")).toEqual(["1 component-syntax: Close <course-question> with </course-question> instead of />."]);
     expect(messages("<course-question>\n  Stray\n  <prompt>Q</prompt>\n</course-question>\n")).toEqual([
       "1 component-syntax: Put text inside <course-question> in a child tag.",
     ]);
@@ -273,11 +268,8 @@ describe("parseComponents problems", () => {
     expect(messages(`Text right before.\n${question}\n`)).toEqual(["2 component-syntax: Add a blank line before <course-question>."]);
     expect(messages(`Inline ${question}\n`)).toEqual(["1 component-syntax: Put <course-question> on a line of its own."]);
     expect(messages(`${question} after\n`)).toEqual(["3 component-syntax: Put </course-question> on a line of its own."]);
-    expect(messages("<course-verbatim>\n\nSay this.\n\n</course-verbatim>\nRight after.\n")).toEqual([
-      "5 component-syntax: Add a blank line after </course-verbatim>.",
-    ]);
-    expect(messages("<course-verbatim>\nSay this.\n</course-verbatim>\n")).toEqual([
-      "1 component-syntax: Add a blank line after <course-verbatim> and before </course-verbatim>.",
+    expect(messages('<course-quiz id="q">\n  <prompt>Q?</prompt>\n  <answer>A</answer>\n</course-quiz>\nRight after.\n')).toEqual([
+      "4 component-syntax: Add a blank line after </course-quiz>.",
     ]);
   });
 

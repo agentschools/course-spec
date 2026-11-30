@@ -151,7 +151,6 @@ Interactive components mark the moments where the student answers something: a q
 | `course-quiz`       | yes    | no                              | Multiple choice, true/false, or short answer      |
 | `course-matching`   | yes    | no                              | Matching items to targets                         |
 | `course-teach-back` | yes    | yes                             | The student explains something in their own words |
-| `course-verbatim`   | no     | no                              | Prose to deliver as written                       |
 
 Graded means there's a right answer or a rubric, not that the school records a score. Interactive components never complete an exercise: the check in `agent-instructions` does. Interviews are plain prose, so they don't use these tags.
 
@@ -243,22 +242,10 @@ The student explains something in their own words. The `<rubric>` says what to l
 </course-teach-back>
 ```
 
-### Verbatim prose
-
-The agent pitches the body to the student. Wrap prose in `course-verbatim` when the wording matters, like a safety warning, a product claim, or a figure. The agent delivers it as written: it may add a sentence before or after, but doesn't reword, shorten, or merge it.
-
-```html
-<course-verbatim>
-
-This cake contains wheat, eggs, and milk, plus anything in the frosting or decorations. If you can't confirm an ingredient is safe for a guest, don't promise it is.
-
-</course-verbatim>
-```
-
 ### Writing the tags
 
 - Put each tag's opening and closing lines on lines of their own, with a blank line before and after the block.
-- `<prompt>`, `<explanation>`, `<goal>`, `<sample-answer>`, and `course-verbatim` can hold Markdown when it's separated from the tags by blank lines, as in the short-answer example. Without blank lines, it's plain text.
+- `<prompt>`, `<explanation>`, `<goal>`, and `<sample-answer>` can hold Markdown when it's separated from the tags by blank lines, as in the short-answer example. Without blank lines, it's plain text.
 - `<choice>`, `<target>`, `<item>`, `<answer>`, and `<criterion>` are one line of plain text, with no Markdown.
 - No other HTML inside the tags, and the tags don't nest.
 - `correct` and `required` have no value: `correct`, not `correct="true"`.

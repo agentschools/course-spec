@@ -78,8 +78,5 @@ export declare const componentSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     prompt: z.ZodString;
     rubric: z.ZodArray<z.ZodString>;
     sampleAnswer: z.ZodOptional<z.ZodString>;
-}, z.core.$strict>, z.ZodObject<{
-    type: z.ZodLiteral<"verbatim">;
-    content: z.ZodString;
 }, z.core.$strict>], "type">;
 export type Component = z.infer<typeof componentSchema>;
