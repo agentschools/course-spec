@@ -124,4 +124,29 @@ describe("lintCourse", () => {
       expect.objectContaining({ line: 14, rule: "exercise-slug" }),
     ]);
   });
+
+  it("checks component tags, with file lines after the frontmatter", () => {
+    const quiz = '<course-quiz id="q">\n  <prompt>Q?</prompt>\n  <answer>A</answer>\n  <hint>H</hint>\n</course-quiz>\n';
+    expect(lintCourse({ "COURSE.md": course, "exercises/01-a.md": `---\ndescription: x\n---\n\n# A\n\n${quiz}` })).toEqual([
+      { file: "exercises/01-a.md", line: 10, rule: "component-unknown", message: "<hint> isn't allowed in <course-quiz>." },
+    ]);
+  });
+
+  it("doesn't allow components in the interview", () => {
+    const question = "<course-question>\n  <prompt>What do you want to build?</prompt>\n</course-question>\n";
+    expect(lintCourse({ "COURSE.md": course, "exercises/00-interview.md": `# Interview\n\n${question}` })).toEqual([
+      { file: "exercises/00-interview.md", line: 3, rule: "component-placement", message: "Interviews are plain prose, so they can't have a <course-question>." },
+    ]);
+  });
+
+  it("checks a single-file course's components section by section", () => {
+    const question = (id: string) => `<course-question id="${id}">\n  <prompt>Q?</prompt>\n</course-question>\n`;
+    // Each ## section is its own exercise: a question can end one, and IDs only need to be unique within it.
+    const file = `${course}\n## One\n\n${question("same")}\n## Two\n\nText.\n\n${question("same")}`;
+    expect(lintCourse({ "COURSE.md": file })).toEqual([]);
+    const misplaced = `${course}\n## One\n\n${question("q")}\nMore.\n\n## Two\n`;
+    expect(lintCourse({ "COURSE.md": misplaced })).toEqual([
+      expect.objectContaining({ file: "COURSE.md", line: 12, rule: "component-placement" }),
+    ]);
+  });
 });

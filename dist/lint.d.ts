@@ -1,3 +1,4 @@
+import type { ComponentRule } from "./components.js";
 /**
  * Checks a course against SPEC.md. Takes the course's files as paths relative
  * to the course root (`COURSE.md`, `exercises/01-first-object.md`) mapped to
@@ -12,6 +13,6 @@ export interface LintProblem {
     rule: LintRule;
     message: string;
 }
-export type LintRule = "course-missing" | "frontmatter-syntax" | "course-frontmatter" | "course-title" | "no-exercises" | "exercise-frontmatter" | "exercise-title" | "exercise-slug" | "duplicate-slug";
+export type LintRule = "course-missing" | "frontmatter-syntax" | "course-frontmatter" | "course-title" | "no-exercises" | "exercise-frontmatter" | "exercise-title" | "exercise-slug" | "duplicate-slug" | ComponentRule;
 export declare const COURSE_FILE = "COURSE.md";
 export declare function lintCourse(files: Readonly<Record<string, string>>): LintProblem[];

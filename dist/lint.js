@@ -1,5 +1,6 @@
 import { LineCounter, parseDocument, isMap, isScalar } from "yaml";
-import { compareExerciseFilenames, exerciseSlugFromFilename, slugFromHeading } from "./rules.js";
+import { parseComponents } from "./components.js";
+import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
 import { courseFrontmatterSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
 export const COURSE_FILE = "COURSE.md";
 const exerciseFile = /^exercises\/[^/]+\.md$/;
@@ -24,16 +25,23 @@ export function lintCourse(files) {
             if (!headings(body.text, body.offset).some(({ depth }) => depth === 1)) {
                 problems.push({ file, line: body.offset + 1, rule: "exercise-title", message: "Add a # title: an exercise's title is its first # heading." });
             }
-            const name = file.slice("exercises/".length);
-            exercises.push({ slug: exerciseSlugFromFilename(name), file, line: 1 });
+            const slug = exerciseSlugFromFilename(file.slice("exercises/".length));
+            exercises.push({ slug, file, line: 1 });
+            checkComponents(file, body.text, body.offset, slug, problems);
         }
     }
     else {
         // A single-file course: each ## section of COURSE.md is an exercise.
-        for (const { depth, text, line } of courseHeadings) {
-            if (depth === 2)
-                exercises.push({ slug: slugFromHeading(text), file: COURSE_FILE, line });
-        }
+        const sections = courseHeadings.filter(({ depth }) => depth === 2);
+        const lines = courseBody.text.split("\n");
+        sections.forEach(({ text, line }, index) => {
+            const slug = slugFromHeading(text);
+            exercises.push({ slug, file: COURSE_FILE, line });
+            // Each section runs to the next ## heading. Lines here are 1-based in the file.
+            const end = sections[index + 1]?.line ?? courseBody.offset + lines.length + 1;
+            const section = lines.slice(line - courseBody.offset, end - courseBody.offset - 1).join("\n");
+            checkComponents(COURSE_FILE, section, line, slug, problems);
+        });
         if (exercises.length === 0) {
             problems.push({
                 file: COURSE_FILE,
@@ -63,6 +71,18 @@ export function lintCourse(files) {
         }
     }
     return problems;
+}
+/** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */
+function checkComponents(file, body, offset, slug, problems) {
+    const { components, custom, problems: found } = parseComponents(body);
+    for (const { line, rule, message } of found)
+        problems.push({ file, line: offset + line, rule, message });
+    if (slug !== INTERVIEW_SLUG)
+        return;
+    const tags = [...components.map(({ component, line }) => ({ tag: `course-${component.type}`, line })), ...custom];
+    for (const { tag, line } of tags.sort((a, b) => a.line - b.line)) {
+        problems.push({ file, line: offset + line, rule: "component-placement", message: `Interviews are plain prose, so they can't have a <${tag}>.` });
+    }
 }
 /** Validates a file's frontmatter, adding any problems, and returns the body after it. */
 function checkFrontmatter(file, source, schema, rule, problems, required) {
