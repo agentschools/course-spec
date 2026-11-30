@@ -17,7 +17,8 @@ export type CourseFrontmatter = z.infer<typeof courseFrontmatterSchema>;
 export type ExerciseFrontmatter = z.infer<typeof exerciseFrontmatterSchema>;
 /**
  * Interactive components: the `course-*` tags in an exercise body, as parsed by
- * `parseComponents`. Text that can hold Markdown is kept as Markdown source.
+ * `parseComponents`. Prompts, explanations, goals, and sample answers are
+ * Markdown source, whether or not the author separated them with blank lines.
  * The limits are the spec's, so a course that fits in one school fits in all.
  */
 export declare const COMPONENT_LIMITS: {

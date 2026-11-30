@@ -67,7 +67,7 @@ export function parseComponents(markdown: string): {
     checkPlacement(markdown, root, report);
     const block = { tag: root.name, line: lineAt(root.start), start: root.start, end: root.end };
     const fallback = () => fallbacks.push(block);
-    if (!(root.name in roots)) {
+    if (own(roots, root.name) === undefined) {
       const problem = unknownName(root.name);
       if (problem === undefined) {
         custom.push(block);
@@ -135,6 +135,11 @@ interface TagSpec {
 const one = { min: 1, max: 1 };
 const optional = { min: 0, max: 1 };
 const many = { min: 0, max: Infinity };
+
+/** Reads a key only if the record defines it, so tag names like "constructor" don't find inherited properties. */
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
 
 const roots: Record<string, TagSpec> = {
   "course-question": { content: "container", attributes: { id: "optional" }, children: { prompt: one, goal: optional, "sample-answer": optional } },
@@ -238,7 +243,10 @@ function findRoots(markdown: string, report: Report): Element[] {
     }
 
     const attributes = new Map<string, string | true>();
-    for (const [, key, double, single, bare] of rawAttributes!.matchAll(attributePattern)) {
+    // Read attribute values from the source: the masked text blanks out inline code inside them.
+    const attributeStart = offset + 1 + closing!.length + rawName!.length;
+    const sourceAttributes = markdown.slice(attributeStart, attributeStart + rawAttributes!.length);
+    for (const [, key, double, single, bare] of sourceAttributes.matchAll(attributePattern)) {
       const attribute = key!.toLowerCase();
       if (attributes.has(attribute)) report(offset, "component-syntax", `<${name}> has ${attribute} twice.`);
       const value = double ?? single ?? bare;
@@ -305,21 +313,21 @@ function build(
   root: Element,
   report: Report,
 ): { data: Record<string, unknown>; locate: (path: PropertyKey[]) => { offset: number; tag: string } } | undefined {
-  const spec = roots[root.name]!;
+  const spec = own(roots, root.name)!;
 
   let ok = checkElement(markdown, root, spec, report);
   const childrenOf = (element: Element, name: string) => element.children.filter((child) => child.name === name);
-  const text = (element: Element | undefined) => (element ? contentOf(markdown, element, (children[element.name] ?? spec).content) : undefined);
+  const text = (element: Element | undefined) => (element ? contentOf(markdown, element, (own(children, element.name) ?? spec).content) : undefined);
 
   for (const child of spec.content === "container" ? root.children : []) {
-    const childSpec = spec.children?.[child.name] ? children[child.name] : undefined;
+    const childSpec = own(spec.children, child.name) ? own(children, child.name) : undefined;
     if (childSpec === undefined) {
       report(child.start, "component-unknown", `<${child.name}> isn't allowed in <${root.name}>.`);
       continue;
     }
     ok = checkElement(markdown, child, childSpec, report) && ok;
     for (const grandchild of childSpec.content === "container" ? child.children : []) {
-      const grandchildSpec = childSpec.children?.[grandchild.name] ? children[grandchild.name] : undefined;
+      const grandchildSpec = own(childSpec.children, grandchild.name) ? own(children, grandchild.name) : undefined;
       if (grandchildSpec === undefined) {
         report(grandchild.start, "component-unknown", `<${grandchild.name}> isn't allowed in <${child.name}>.`);
       } else {
@@ -404,7 +412,7 @@ function build(
 function checkElement(markdown: string, element: Element, spec: TagSpec, report: Report): boolean {
   let ok = true;
   for (const [attribute, value] of element.attributes) {
-    const kind = spec.attributes[attribute];
+    const kind = own(spec.attributes, attribute);
     if (kind === undefined) {
       report(element.start, "component-unknown", `<${element.name}> doesn't take ${attribute}.`);
     } else if (kind === "boolean" && value !== true) {
@@ -490,7 +498,7 @@ function decodeEntities(text: string): string {
       const point = code[1]?.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return Number.isNaN(point) || point > 0x10ffff ? entity : String.fromCodePoint(point);
     }
-    return named[code.toLowerCase()] ?? entity;
+    return own(named, code.toLowerCase()) ?? entity;
   });
 }
 

@@ -198,6 +198,39 @@ describe("parseComponents custom components", () => {
   });
 });
 
+describe("parseComponents edge cases", () => {
+  const quiz = (extra: string, feedback = "ok") =>
+    `<course-quiz id="q">\n  <prompt>Q?</prompt>\n  <choice id="a" correct feedback="${feedback}">A</choice>\n  <choice id="b">B</choice>\n${extra}</course-quiz>\n`;
+  const feedbackOf = (markdown: string) => {
+    const [first] = parse(markdown).components;
+    return first?.component.type === "quiz" ? first.component.choices[0]?.feedback : undefined;
+  };
+
+  it("keeps inline code in attribute values", () => {
+    expect(feedbackOf(quiz("", "Run `npm install` first."))).toBe("Run `npm install` first.");
+  });
+
+  it("doesn't find inherited properties for tag, attribute, or entity names", () => {
+    expect(messages(quiz("  <constructor>typo</constructor>\n"))).toEqual(["5 component-unknown: <constructor> isn't allowed in <course-quiz>."]);
+    expect(
+      messages('<course-teach-back id="t">\n  <prompt>Explain.</prompt>\n  <rubric>\n    <criterion>A</criterion>\n    <toString>x</toString>\n  </rubric>\n</course-teach-back>\n'),
+    ).toEqual(["5 component-unknown: <tostring> isn't allowed in <rubric>."]);
+    expect(messages('<course-quiz id="q" constructor>\n  <prompt>Q?</prompt>\n  <answer>A</answer>\n</course-quiz>\n')).toEqual([
+      "1 component-unknown: <course-quiz> doesn't take constructor.",
+    ]);
+    expect(feedbackOf(quiz("", "&constructor; &amp;"))).toBe("&constructor; &");
+  });
+
+  it("returns prompts as Markdown with or without blank lines", () => {
+    const prompt = (markdown: string) => {
+      const [first] = parse(markdown).components;
+      return first?.component.type === "question" ? first.component.prompt : undefined;
+    };
+    expect(prompt("<course-question>\n  <prompt>Pick **one**.</prompt>\n</course-question>\n")).toBe("Pick **one**.");
+    expect(prompt("<course-question>\n<prompt>\n\nPick **one**.\n\n</prompt>\n</course-question>\n")).toBe("Pick **one**.");
+  });
+});
+
 describe("parseComponents problems", () => {
   it("reports unknown tags, children, and attributes", () => {
     expect(messages('<course-poll id="x">\n</course-poll>\n')).toEqual([

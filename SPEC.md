@@ -245,7 +245,7 @@ The student explains something in their own words. The `<rubric>` says what to l
 ### Writing the tags
 
 - Put each tag's opening and closing lines on lines of their own, with a blank line before and after the block.
-- `<prompt>`, `<explanation>`, `<goal>`, and `<sample-answer>` can hold Markdown when it's separated from the tags by blank lines, as in the short-answer example. Without blank lines, it's plain text.
+- `<prompt>`, `<explanation>`, `<goal>`, and `<sample-answer>` are Markdown, and schools render them that way. GitHub and other Markdown viewers only render it when it's separated from the tags by blank lines, as in the short-answer example, so add blank lines when it has formatting like code or links.
 - `<choice>`, `<target>`, `<item>`, `<answer>`, and `<criterion>` are one line of plain text, with no Markdown.
 - No other HTML inside the tags, and the tags don't nest.
 - `correct` and `required` have no value: `correct`, not `correct="true"`.
@@ -254,7 +254,7 @@ The student explains something in their own words. The `<rubric>` says what to l
 
 ### Hiding answers
 
-Schools may show the body on the web. Until the student has answered, schools hide `correct`, `feedback`, `<answer>`, `<explanation>`, `<goal>`, `<sample-answer>`, and `<rubric>` from them. Schools that check answers separately may also keep the answer key (`correct`, `feedback`, `<answer>`, and `<explanation>`) out of the teaching agent's context until the student replies. Goals, sample answers, and rubrics are for whoever evaluates the reply, so the evaluator always sees them.
+Schools may show the body on the web. Until the student has answered, schools hide `correct`, `feedback`, `<answer>`, `<explanation>`, each item's `match`, `<goal>`, `<sample-answer>`, and `<rubric>` from them. Schools that check answers separately may also keep the answer key (`correct`, `feedback`, `<answer>`, `<explanation>`, and each item's `match`) out of the teaching agent's context until the student replies. Goals, sample answers, and rubrics are for whoever evaluates the reply, so the evaluator always sees them.
 
 On GitHub and other Markdown viewers, the tags are stripped and their text runs together. Attribute values like `correct` are hidden, but child text like `<answer>` isn't.
 

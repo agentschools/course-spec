@@ -36,7 +36,8 @@ export const exerciseFrontmatterSchema = z.strictObject({
 });
 /**
  * Interactive components: the `course-*` tags in an exercise body, as parsed by
- * `parseComponents`. Text that can hold Markdown is kept as Markdown source.
+ * `parseComponents`. Prompts, explanations, goals, and sample answers are
+ * Markdown source, whether or not the author separated them with blank lines.
  * The limits are the spec's, so a course that fits in one school fits in all.
  */
 export const COMPONENT_LIMITS = {
