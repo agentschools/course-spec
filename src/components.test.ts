@@ -139,6 +139,41 @@ Write \`<course-quiz>\` to add a quiz. <!-- <course-nope> -->
 `),
     ).toEqual({ components: [], custom: [], fallbacks: [], problems: [] });
   });
+
+  it("follows Markdown's code rules", () => {
+    const question = "<course-question>\n<prompt>Q?</prompt>\n</course-question>\n";
+    // Backticks in the info string make this inline code, not a fence.
+    expect(parse(`\`\`\`example\`\`\`\n\n${question}`).components).toHaveLength(1);
+    // Indented code, at the top level and in a list item.
+    expect(parse(`Text.\n\n    <course-quiz id="x">\n\n1. Step:\n\n   \`\`\`\n   <course-quiz id="y">\n   \`\`\`\n\n${question}`)).toMatchObject({
+      components: [{ line: 11 }],
+      problems: [],
+    });
+    // List item text indented four spaces isn't code.
+    expect(messages("1.  Step:\n\n    Then <course-quiz id=\"x\"> text.\n")).toEqual([
+      "3 component-syntax: <course-quiz> is never closed.",
+      "3 component-syntax: Put <course-quiz> on a line of its own.",
+    ]);
+  });
+
+  it("masks code in Markdown children by their dedented indentation", () => {
+    expect(only('<course-question>\n  <prompt>\n\n  Run:\n\n      console.log("<div>")\n\n  </prompt>\n</course-question>\n')).toEqual({
+      type: "question",
+      prompt: 'Run:\n\n    console.log("<div>")',
+    });
+    expect(only('<course-question>\n<prompt>\n\n```js\nconsole.log("</prompt>")\n```\n\n</prompt>\n</course-question>\n')).toEqual({
+      type: "question",
+      prompt: '```js\nconsole.log("</prompt>")\n```',
+    });
+  });
+
+  it("doesn't treat indented children after blank lines as code", () => {
+    expect(
+      only(
+        '<course-teach-back id="t">\n    <prompt>Explain.</prompt>\n\n    <rubric>\n        <criterion>A</criterion>\n\n        <criterion>B</criterion>\n    </rubric>\n</course-teach-back>\n',
+      ),
+    ).toMatchObject({ rubric: ["A", "B"] });
+  });
 });
 
 describe("parseComponents forward compatibility", () => {
@@ -173,6 +208,21 @@ describe("parseComponents forward compatibility", () => {
       { tag: "course-quiz", line: 7 },
     ]);
     expect(fallbacks.map(({ start, end }) => markdown.slice(start, end))).toEqual([poll, broken]);
+  });
+
+  it("returns blocks that are never closed as fallbacks, through their last tag", () => {
+    const quiz = '<course-quiz id="q">\n  <prompt>Q?</prompt>\n  <answer>A</answer>';
+    const custom = "<course-sherpa-poll>\n  <prompt>Pick one.</prompt>";
+    const markdown = `${quiz}\n\nMore text.\n`;
+    for (const [source, block] of [
+      [markdown, quiz],
+      [`${custom}\n`, custom],
+      ["<course-question>\n", "<course-question>"],
+    ] as const) {
+      const { components, custom: customs, fallbacks } = parse(source);
+      expect({ components, customs }).toEqual({ components: [], customs: [] });
+      expect(fallbacks.map(({ start, end }) => source.slice(start, end))).toEqual([block]);
+    }
   });
 });
 
@@ -237,6 +287,11 @@ describe("parseComponents problems", () => {
       "1 component-unknown: Unknown component <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>, or name a custom component with your school's name, like <course-yourschool-poll>.",
     ]);
     expect(messages("<course-quizz>\n</course-quizz>\n")).toEqual(["1 component-unknown: Unknown component <course-quizz>. Did you mean <course-quiz>?"]);
+    for (const name of ["course--poll", "course-school-"]) {
+      expect(messages(`<${name}>\n</${name}>\n`)).toEqual([
+        `1 component-unknown: Unknown component <${name}>. Name a custom component with your school's name and the component's name, separated by single hyphens, like <course-yourschool-poll>.`,
+      ]);
+    }
     expect(messages("<course-teach-bak>\n</course-teach-bak>\n")).toEqual([
       "1 component-unknown: Unknown component <course-teach-bak>. Did you mean <course-teach-back>?",
     ]);

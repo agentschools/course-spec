@@ -8,9 +8,9 @@ import type { Component } from "./schemas.js";
  *
  * Problems are for linting. Parsing is forgiving, so components can gain
  * attributes and children without breaking older schools: unknown ones are
- * reported and ignored. Blocks that still can't be used, an unknown tag or a
- * component with errors, come back as fallbacks, whose text a school passes to
- * the agent.
+ * reported and ignored. Blocks that still can't be used, an unknown tag, a
+ * component with errors, or a block that's never closed, come back as fallbacks,
+ * whose text a school passes to the agent.
  *
  * Custom components, named `course-<school>-<name>`, come back with their
  * positions but unparsed: the school that owns one parses it, and other schools
@@ -24,7 +24,7 @@ export interface ParsedComponent {
     start: number;
     end: number;
 }
-/** A `course-*` block that isn't a parsed spec component: a custom component, an unknown tag, or a component with errors. */
+/** A `course-*` block that isn't a parsed spec component: a custom component, an unknown tag, a component with errors, or a block that's never closed. */
 export interface Block {
     tag: string;
     line: number;

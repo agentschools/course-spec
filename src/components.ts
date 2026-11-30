@@ -10,9 +10,9 @@ import type { Component } from "./schemas.js";
  *
  * Problems are for linting. Parsing is forgiving, so components can gain
  * attributes and children without breaking older schools: unknown ones are
- * reported and ignored. Blocks that still can't be used, an unknown tag or a
- * component with errors, come back as fallbacks, whose text a school passes to
- * the agent.
+ * reported and ignored. Blocks that still can't be used, an unknown tag, a
+ * component with errors, or a block that's never closed, come back as fallbacks,
+ * whose text a school passes to the agent.
  *
  * Custom components, named `course-<school>-<name>`, come back with their
  * positions but unparsed: the school that owns one parses it, and other schools
@@ -28,7 +28,7 @@ export interface ParsedComponent {
   end: number;
 }
 
-/** A `course-*` block that isn't a parsed spec component: a custom component, an unknown tag, or a component with errors. */
+/** A `course-*` block that isn't a parsed spec component: a custom component, an unknown tag, a component with errors, or a block that's never closed. */
 export interface Block {
   tag: string;
   line: number;
@@ -69,12 +69,13 @@ export function parseComponents(markdown: string): {
     const fallback = () => fallbacks.push(block);
     if (own(roots, root.name) === undefined) {
       const problem = unknownName(root.name);
-      if (problem === undefined) {
-        custom.push(block);
-      } else {
-        report(root.start, "component-unknown", problem);
-        fallback();
-      }
+      if (problem !== undefined) report(root.start, "component-unknown", problem);
+      if (problem === undefined && root.closed) custom.push(block);
+      else fallback();
+      continue;
+    }
+    if (!root.closed) {
+      fallback();
       continue;
     }
     const built = build(markdown, root, report);
@@ -113,9 +114,10 @@ type Report = (offset: number, rule: ComponentRule, message: string) => void;
 interface Element {
   name: string;
   attributes: Map<string, string | true>;
-  /** From `<` of the opening tag to after `>` of the closing tag. */
+  /** From `<` of the opening tag to after `>` of the closing tag. A block that's never closed ends after the last tag inside it. */
   start: number;
   end: number;
+  closed: boolean;
   /** Between the opening and closing tags. */
   contentStart: number;
   contentEnd: number;
@@ -184,6 +186,9 @@ function unknownName(name: string): string | undefined {
   // A typo keeps the name's shape. A school's name adds a part, so <course-x-quiz> is custom.
   const close = COMPONENT_TAGS.find((tag) => parts(tag) === parts(name) && editDistance(tag, name) <= 2);
   if (close !== undefined) return `Unknown component <${name}>. Did you mean <${close}>?`;
+  if (name.split("-").includes("")) {
+    return `Unknown component <${name}>. Name a custom component with your school's name and the component's name, separated by single hyphens, like <course-yourschool-poll>.`;
+  }
   if (!name.slice("course-".length).includes("-")) {
     return `Unknown component <${name}>. Use ${known}, or name a custom component with your school's name, like <course-yourschool-${name.slice("course-".length)}>.`;
   }
@@ -205,30 +210,49 @@ function editDistance(a: string, b: string): number {
 const tagPattern = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
 const attributePattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
-/** Parses the course-* blocks and their children into elements, reporting syntax problems. */
+/**
+ * Parses the course-* blocks and their children into elements, reporting syntax problems.
+ * Code is masked by context: outside blocks and inside Markdown children, by Markdown's
+ * rules; between child tags, only inline code and comments.
+ */
 function findRoots(markdown: string, report: Report): Element[] {
-  const masked = maskCode(markdown);
+  const outside = maskMarkdown(markdown, 0);
+  const inline = maskInline(markdown);
   const found: Element[] = [];
-  const stack: Element[] = [];
-  const matched = new Set<number>();
+  const stack: { element: Element; masked: string }[] = [];
+  const tags = new RegExp(tagPattern.source, "g");
+  const loose = /<\/?course-/g;
 
-  for (const match of masked.matchAll(tagPattern)) {
+  for (let cursor = 0; ; ) {
+    const masked = stack.at(-1)?.masked ?? outside;
+    tags.lastIndex = cursor;
+    const match = tags.exec(masked);
+    // A `<course-` that didn't parse as a tag is a typo, like a missing quote or >.
+    loose.lastIndex = cursor;
+    for (let typo = loose.exec(masked); typo !== null && typo.index < (match?.index ?? masked.length); typo = loose.exec(masked)) {
+      report(typo.index, "component-syntax", "This tag isn't well formed. Check its quotes and closing >.");
+    }
+    if (match === null) break;
+
     const [text, closing, rawName, rawAttributes, selfClosing] = match;
     const name = rawName!.toLowerCase();
     const offset = match.index;
+    cursor = offset + text.length;
     // Outside a block, only course-* tags matter. Other HTML belongs to the Markdown.
     if (stack.length === 0 && !name.startsWith("course-")) continue;
-    matched.add(offset);
+    // An unclosed block reaches as far as the last tag inside it.
+    if (stack[0] !== undefined) stack[0].element.end = cursor;
 
     if (closing) {
-      const open = stack.at(-1);
+      const open = stack.at(-1)?.element;
       if (open?.name !== name) {
         report(offset, "component-syntax", open ? `Expected </${open.name}> before </${name}>.` : `</${name}> has no opening tag.`);
         continue;
       }
       stack.pop();
       open.contentEnd = offset;
-      open.end = offset + text.length;
+      open.end = cursor;
+      open.closed = true;
       continue;
     }
 
@@ -238,7 +262,7 @@ function findRoots(markdown: string, report: Report): Element[] {
     }
 
     if (name.startsWith("course-") && stack.length > 0) {
-      report(offset, "component-syntax", `<${name}> can't go inside <${stack[0]!.name}>. Close it first.`);
+      report(offset, "component-syntax", `<${name}> can't go inside <${stack[0]!.element.name}>. Close it first.`);
       continue;
     }
 
@@ -253,22 +277,18 @@ function findRoots(markdown: string, report: Report): Element[] {
       attributes.set(attribute, value === undefined ? true : decodeEntities(value));
     }
 
-    const element: Element = { name, attributes, start: offset, end: -1, contentStart: offset + text.length, contentEnd: -1, children: [] };
+    const element: Element = { name, attributes, start: offset, end: cursor, closed: false, contentStart: cursor, contentEnd: -1, children: [] };
     if (stack.length === 0) found.push(element);
-    else stack.at(-1)!.children.push(element);
-    stack.push(element);
+    else stack.at(-1)!.element.children.push(element);
+    const isMarkdown = stack.length > 0 && own(children, name)?.content === "markdown";
+    stack.push({ element, masked: isMarkdown ? maskMarkdown(markdown, cursor) : inline });
   }
 
-  for (const open of stack.reverse()) {
-    report(open.start, "component-syntax", `<${open.name}> is never closed.`);
+  for (const { element } of stack.reverse()) {
+    report(element.start, "component-syntax", `<${element.name}> is never closed.`);
   }
 
-  // A `<course-` that didn't parse as a tag is a typo, like a missing quote or >.
-  for (const match of masked.matchAll(/<\/?course-/g)) {
-    if (!matched.has(match.index)) report(match.index, "component-syntax", "This tag isn't well formed. Check its quotes and closing >.");
-  }
-
-  return found.filter((root) => root.end !== -1);
+  return found;
 }
 
 /** Checks a block's CommonMark layout and where it sits in its section. */
@@ -287,6 +307,7 @@ function checkPlacement(markdown: string, root: Element, report: Report): void {
   if (lineStart > 0 && previousLine.trim() !== "") {
     report(root.start, "component-syntax", `Add a blank line before <${root.name}>.`);
   }
+  if (!root.closed) return;
   if (afterClose.trim() !== "") {
     report(root.end, "component-syntax", `Put </${root.name}> on a line of its own.`);
   } else if (closeLineEnd !== -1) {
@@ -469,26 +490,77 @@ function contentOf(markdown: string, element: Element, content: Content): string
     .trim();
 }
 
-/** Replaces fenced code, inline code, and HTML comments with spaces, keeping offsets and line breaks. */
-function maskCode(markdown: string): string {
-  const blank = (text: string) => text.replace(/[^\n]/g, " ");
-  let fence: string | undefined;
-  return markdown
+const blank = (text: string) => text.replace(/[^\n]/g, " ");
+
+/** Replaces inline code and HTML comments with spaces, keeping offsets and line breaks. */
+function maskInline(text: string): string {
+  return text
     .split("\n")
-    .map((line) => {
-      const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
-      if (fence) {
-        if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = undefined;
-        return blank(line);
-      }
-      if (marker) {
-        fence = marker;
-        return blank(line);
-      }
-      return line.replace(/(`+).*?\1/g, blank);
-    })
+    .map((line) => line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, blank))
     .join("\n")
     .replace(/<!--[\s\S]*?-->/g, blank);
+}
+
+/**
+ * Masks code in Markdown from `from` on, like maskInline plus fenced and indented code
+ * blocks. Markdown inside a tag is dedented before it's rendered (see contentOf), so
+ * indentation there counts from its first line.
+ */
+function maskMarkdown(markdown: string, from: number): string {
+  const lines = markdown.slice(from).split("\n");
+  // From the middle of a line, after a tag, the rest of that line is paragraph text.
+  const partial = from > 0 && lines[0]!.trim() !== "";
+  const firstLine = lines.slice(from > 0 ? 1 : 0).find((line) => line.trim() !== "");
+  const base = from === 0 || partial || firstLine === undefined ? 0 : indentation(firstLine, 0).column;
+
+  let fence: string | undefined;
+  let code = false;
+  let previousBlank = !partial;
+  const lists: number[] = [];
+  const masked = lines.map((line, index) => {
+    if (index === 0 && from > 0) return line;
+    const { column, rest } = indentation(line, base);
+    if (fence !== undefined) {
+      const close = rest.match(/^(`{3,}|~{3,})$/)?.[1];
+      if (close !== undefined && close[0] === fence[0] && close.length >= fence.length) fence = undefined;
+      return blank(line);
+    }
+    if (rest === "") {
+      previousBlank = true;
+      return line;
+    }
+    // After a blank line, a line indented less than a list item's content ends that item.
+    if (previousBlank) while (lists.length > 0 && column < lists.at(-1)!) lists.pop();
+    const parent = lists.at(-1) ?? 0;
+    // Indented code can't interrupt a paragraph.
+    if (column >= parent + 4 && (previousBlank || code)) {
+      code = true;
+      previousBlank = false;
+      return blank(line);
+    }
+    code = false;
+    previousBlank = false;
+    if (column - parent <= 3) {
+      // A backtick fence's info string can't contain backticks, so ```example``` is inline code.
+      const open = rest.match(/^(`{3,})[^`]*$|^(~{3,})/);
+      if (open !== null) {
+        fence = open[1] ?? open[2];
+        return blank(line);
+      }
+      const item = rest.match(/^(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?=\S)|$)/)?.[0];
+      if (item !== undefined) lists.push(column + item.length + (item.endsWith(" ") ? 0 : 1));
+    }
+    return line;
+  });
+  return markdown.slice(0, from) + maskInline(masked.join("\n"));
+}
+
+/** A line's indentation in columns past `base`, with tabs to the next multiple of 4, and the rest of the line. */
+function indentation(line: string, base: number): { column: number; rest: string } {
+  let column = 0;
+  let index = 0;
+  for (; line[index] === " " || line[index] === "\t"; index++) column = line[index] === "\t" ? column + 4 - (column % 4) : column + 1;
+  return { column: Math.max(column - base, 0), rest: line.slice(index).trimEnd() };
 }
 
 function decodeEntities(text: string): string {
