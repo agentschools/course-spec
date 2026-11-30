@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
-import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG } from "./rules";
-import { courseFrontmatterSchema, courseNameSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas";
+import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
+import { courseFrontmatterSchema, courseNameSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
 
 // SPEC.md describes the format in prose. These check its claims and examples
 // against the code, so the two can't drift apart.
@@ -41,6 +41,8 @@ describe("SPEC.md", () => {
     expect(compareExerciseFilenames("2-alarms.md", "10-cleanup.md")).toBeLessThan(0);
     expect(spec).toContain("`2-alarms.md` comes before `10-cleanup.md`");
     expect(spec).toContain(`slug \`${INTERVIEW_SLUG}\``);
+    expect(slugFromHeading("Create a counter")).toBe("create-a-counter");
+    expect(spec).toContain("`## Create a counter` is `create-a-counter`");
     expect(exerciseSlugSchema.safeParse("your-first-object").success).toBe(true);
   });
 });

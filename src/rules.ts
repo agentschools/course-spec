@@ -11,6 +11,21 @@ export function exerciseSlugFromFilename(filename: string): string {
   return filename.replace(/\.md$/, "").replace(/^\d+[-_]/, "");
 }
 
+/**
+ * A single-file course's exercise slug: the `##` heading's GitHub-style anchor,
+ * so "Create a counter" is "create-a-counter". Inline code, emphasis, and link
+ * syntax are dropped first, as GitHub does when it renders the heading.
+ */
+export function slugFromHeading(heading: string): string {
+  return heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M} _-]/gu, "")
+    .replaceAll(" ", "-");
+}
+
 /** Natural filename order, so "2-x.md" sorts before "10-y.md". */
 export function compareExerciseFilenames(a: string, b: string): number {
   return a.localeCompare(b, "en", { numeric: true });

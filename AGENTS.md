@@ -7,8 +7,10 @@ This repo defines the COURSE.md format: a school-agnostic format for courses tha
 - `SPEC.md`: the format, for authors and schools. The source of truth for the prose rules.
 - `skills/`: authoring skills used from this repo. `create-course` plans, scaffolds, validates, and tests a course, using `create-lesson` to write and revise individual teaching exercises. `create-course` links to `SPEC.md` by its raw GitHub URL instead of repeating it, so the skill directory can be installed on its own. `README.md`'s copy-paste prompt points at the same skill by raw URL.
 - `skills/learning-companion/SKILL.md`: a learner-facing Agent Skill for following existing courses and tutorials while the agent implements them. It teaches product choices and API connections, uses authored checkpoints, and infers missing checkpoints at major concept boundaries.
-- `src/rules.ts`: ordering, slug, title, and interview-first rules. `src/schemas.ts`: Zod schemas for `COURSE.md` and exercise frontmatter. `src/index.ts` re-exports both.
+- `src/rules.ts`: ordering, slug, title, and interview-first rules. `src/schemas.ts`: Zod schemas for `COURSE.md` and exercise frontmatter. `src/lint.ts`: `lintCourse`, which checks a whole course (given as a map of paths to contents) against the spec. `src/index.ts` re-exports all three.
+- `src/cli.ts`: the `course-spec lint [path]` command, which reads a course from disk and prints `lintCourse`'s problems. Only rules that don't need judgment belong in the linter. When the format changes, update `SPEC.md`, the code, and the linter together.
 - `src/spec.test.ts`: checks `SPEC.md`'s stated rules and the frontmatter in its examples against the code, and the skill's frontmatter against the Agent Skills rules. When the format changes, update `SPEC.md` and the code in the same commit.
+- `dist/`: compiled JavaScript and type declarations, built from `src/` with `npm run build` (`tsconfig.build.json`). It's committed so git installs and `npx` work without a build step. Don't edit it by hand; `script/test` fails when it's out of date. Source imports use `.js` extensions so the output runs in Node.
 - `schemas/`: JSON Schemas generated from the Zod schemas, for consumers that don't use TypeScript. Don't edit them by hand. `src/json-schemas.test.ts` fails when they drift; run `npx vitest run -u` to regenerate.
 
 ## School-agnostic
@@ -23,11 +25,12 @@ Schools install this as a git dependency, not from npm (nothing is published):
 "@agentschools/course-spec": "github:agentschools/course-spec#<commit sha>"
 ```
 
-`exports` points at TypeScript source (`src/index.ts`) and `SPEC.md`, so consumers need a bundler or test runner that compiles TypeScript from `node_modules` (Vitest 4 does, tested with a packed install; Astro's build hasn't been tested yet). `zod` is a peer dependency. Cloudflare Dev School (https://github.com/agentschools/cfdev.school) is the first consumer.
+`exports` points at the compiled JavaScript in `dist/` (with type declarations), `SPEC.md`, and `schemas/`, so it works in plain Node as well as bundlers. Node won't strip TypeScript types from files in `node_modules`, which is why `dist/` exists. `zod` is a peer dependency and `yaml` is a dependency. Authors can run the linter without installing anything: `npx github:agentschools/course-spec lint`. Cloudflare Dev School (https://github.com/agentschools/cfdev.school) is the first consumer.
 
 ## Scripts
 
-- `script/test`: typecheck (`tsc --noEmit`), then `vitest run`. No linter is configured.
+- `script/test`: typecheck (`tsc --noEmit`), check that `dist/` matches a fresh build, then `vitest run`. No code linter is configured.
+- `npm run build`: rebuild `dist/`. Run it and commit the result whenever `src/` changes.
 - `.github/workflows/ci.yml` runs `script/test` on pushes to `main` and on pull requests.
 
 ## Style

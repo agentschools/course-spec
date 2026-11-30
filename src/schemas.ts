@@ -9,13 +9,14 @@ import { z } from "zod";
 
 /** Same rules as an Agent Skills `name`: lowercase letters, numbers, and single hyphens. */
 const namePattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const nameError = { error: "Use only lowercase letters, numbers, and single hyphens." };
 
-export const courseNameSchema = z.string().min(1).max(64).regex(namePattern).meta({
+export const courseNameSchema = z.string().min(1).max(64).regex(namePattern, nameError).meta({
   description: "Stable course name. Lowercase letters, numbers, and single hyphens.",
   example: "durable-objects",
 });
 
-export const exerciseSlugSchema = z.string().min(1).max(64).regex(namePattern).meta({
+export const exerciseSlugSchema = z.string().min(1).max(64).regex(namePattern, nameError).meta({
   description:
     'Stable exercise slug: the exercise\'s filename without ".md" or a leading number prefix ("01-first-object.md" is "first-object"), or a single-file course\'s `##` heading anchor.',
   example: "first-object",

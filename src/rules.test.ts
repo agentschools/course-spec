@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   compareExerciseFilenames,
   exerciseSlugFromFilename,
+  slugFromHeading,
   titleFromMarkdown,
   withInterviewFirst,
-} from "./rules";
+} from "./rules.js";
 
 describe("exerciseSlugFromFilename", () => {
   it("drops .md and a leading number prefix", () => {
@@ -15,6 +16,14 @@ describe("exerciseSlugFromFilename", () => {
 
   it("keeps numbers after the prefix", () => {
     expect(exerciseSlugFromFilename("01-r2-buckets.md")).toBe("r2-buckets");
+  });
+});
+
+describe("slugFromHeading", () => {
+  it("makes a GitHub-style anchor", () => {
+    expect(slugFromHeading("Create a counter")).toBe("create-a-counter");
+    expect(slugFromHeading("Use `wrangler` with **R2**")).toBe("use-wrangler-with-r2");
+    expect(slugFromHeading("Read the [docs](https://example.com)!")).toBe("read-the-docs");
   });
 });
 

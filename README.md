@@ -26,6 +26,16 @@ npx skills add agentschools/course-spec
 
 Then ask your agent to help you write a course.
 
+## Check a course
+
+Check a course against the spec from its directory:
+
+```sh
+npx github:agentschools/course-spec lint
+```
+
+It reports problems with a file and line, like an unknown frontmatter key or an exercise without a `#` title, and exits with an error when it finds any. Pass a path to check a course elsewhere, or a single-file course's Markdown file. Schools can call the same checks with `lintCourse` from the package.
+
 ## Take a course
 
 The `learning-companion` skill assists agents in teaching learners while the learner is taking a course. The agent follows course steps while explaining product choices, highlighting relevant code snippets, and pausing for learner participation.

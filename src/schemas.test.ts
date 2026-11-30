@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseFrontmatterSchema, exerciseFrontmatterSchema } from "./schemas";
+import { courseFrontmatterSchema, exerciseFrontmatterSchema } from "./schemas.js";
 
 describe("frontmatter schemas", () => {
   it("reject misspelled or unknown keys", () => {
