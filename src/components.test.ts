@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { parseInteractions } from "./interactions.js";
+import { parseComponents } from "./components.js";
 
-const parse = (markdown: string) => parseInteractions(markdown);
+const parse = (markdown: string) => parseComponents(markdown);
 const only = (markdown: string) => {
-  const { interactions, problems } = parse(markdown);
+  const { components, problems } = parse(markdown);
   expect(problems).toEqual([]);
-  expect(interactions).toHaveLength(1);
-  return interactions[0]!.interaction;
+  expect(components).toHaveLength(1);
+  return components[0]!.component;
 };
 const messages = (markdown: string) => parse(markdown).problems.map(({ line, rule, message }) => `${line} ${rule}: ${message}`);
 
-describe("parseInteractions", () => {
+describe("parseComponents", () => {
   it("parses a leading question", () => {
     expect(
       only(`Intro.
@@ -127,7 +127,7 @@ How many more minutes?
 
   it("returns lines and offsets for each block", () => {
     const markdown = "# Title\n\n<course-verbatim>\n\nSay this.\n\n</course-verbatim>\n\nAfter.\n";
-    const [block] = parse(markdown).interactions;
+    const [block] = parse(markdown).components;
     expect(block).toMatchObject({ line: 3 });
     expect(markdown.slice(block!.start, block!.end)).toBe("<course-verbatim>\n\nSay this.\n\n</course-verbatim>");
   });
@@ -142,21 +142,21 @@ Write \`<course-quiz>\` to add a quiz. <!-- <course-nope> -->
 
 <video controls src="x.mp4"></video>
 `),
-    ).toEqual({ interactions: [], problems: [] });
+    ).toEqual({ components: [], problems: [] });
   });
 });
 
-describe("parseInteractions problems", () => {
+describe("parseComponents problems", () => {
   it("reports unknown tags, children, and attributes", () => {
     expect(messages('<course-poll id="x">\n</course-poll>\n')).toEqual([
-      "1 interaction-unknown: Unknown tag <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>, <course-verbatim>.",
+      "1 component-unknown: Unknown tag <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>, <course-verbatim>.",
     ]);
     expect(messages('<course-quiz id="x" mode="practice">\n  <prompt>Q?</prompt>\n  <hint>H</hint>\n  <answer>A</answer>\n</course-quiz>\n')).toEqual([
-      "1 interaction-unknown: <course-quiz> doesn't take mode.",
-      "3 interaction-unknown: <hint> isn't allowed in <course-quiz>.",
+      "1 component-unknown: <course-quiz> doesn't take mode.",
+      "3 component-unknown: <hint> isn't allowed in <course-quiz>.",
     ]);
     expect(messages("<course-verbatim>\n\nSay <b>this</b>.\n\n</course-verbatim>\n")).toEqual([
-      "3 interaction-unknown: <b> isn't allowed in <course-verbatim>. Use Markdown instead of HTML.",
+      "3 component-unknown: <b> isn't allowed in <course-verbatim>. Use Markdown instead of HTML.",
     ]);
   });
 
@@ -164,24 +164,24 @@ describe("parseInteractions problems", () => {
     expect(
       messages('<course-quiz required="true">\n  <prompt>Q?</prompt>\n  <choice id="a" correct="yes">A</choice>\n  <choice>B</choice>\n</course-quiz>\n'),
     ).toEqual([
-      "1 interaction-syntax: Write required on its own, without a value.",
-      "1 interaction-invalid: <course-quiz> needs an id.",
-      "3 interaction-syntax: Write correct on its own, without a value.",
-      "4 interaction-invalid: <choice> needs an id.",
+      "1 component-syntax: Write required on its own, without a value.",
+      "1 component-invalid: <course-quiz> needs an id.",
+      "3 component-syntax: Write correct on its own, without a value.",
+      "4 component-invalid: <choice> needs an id.",
     ]);
   });
 
   it("checks quiz rules", () => {
     const quiz = (body: string) => messages(`<course-quiz id="q">\n  <prompt>Q?</prompt>\n${body}</course-quiz>\n`);
-    expect(quiz('  <choice id="a">A</choice>\n  <choice id="b">B</choice>\n')).toEqual(["3 interaction-invalid: <choice>: Mark exactly one <choice> correct."]);
-    expect(quiz('  <choice id="a" correct>A</choice>\n')).toEqual(["3 interaction-invalid: <choice>: Add at least 2 choices."]);
-    expect(quiz("")).toEqual(["1 interaction-invalid: <course-quiz>: Add 2 to 8 <choice>s, or an <answer> for a short-answer quiz."]);
+    expect(quiz('  <choice id="a">A</choice>\n  <choice id="b">B</choice>\n')).toEqual(["3 component-invalid: <choice>: Mark exactly one <choice> correct."]);
+    expect(quiz('  <choice id="a" correct>A</choice>\n')).toEqual(["3 component-invalid: <choice>: Add at least 2 choices."]);
+    expect(quiz("")).toEqual(["1 component-invalid: <course-quiz>: Add 2 to 8 <choice>s, or an <answer> for a short-answer quiz."]);
     expect(quiz('  <choice id="a" correct>A</choice>\n  <choice id="a">B</choice>\n  <answer>A</answer>\n')).toEqual([
-      "3 interaction-invalid: <choice>: Give every <choice> a different id.",
-      "5 interaction-invalid: <answer>: Use either <choice>s or an <answer>, not both.",
+      "3 component-invalid: <choice>: Give every <choice> a different id.",
+      "5 component-invalid: <answer>: Use either <choice>s or an <answer>, not both.",
     ]);
     expect(quiz('  <choice id="a" correct>A</choice>\n  <choice id="b">B</choice>\n  <rubric><criterion>x</criterion></rubric>\n')).toEqual([
-      "5 interaction-invalid: <criterion>: A <rubric> is only allowed in a short-answer quiz, with an <answer>.",
+      "5 component-invalid: <criterion>: A <rubric> is only allowed in a short-answer quiz, with an <answer>.",
     ]);
   });
 
@@ -191,58 +191,58 @@ describe("parseInteractions problems", () => {
         '<course-matching id="m">\n  <prompt>Match.</prompt>\n  <target id="a">A</target>\n  <target id="b">B</target>\n  <item match="a">1</item>\n  <item match="c">2</item>\n</course-matching>\n',
       ),
     ).toEqual([
-      "4 interaction-invalid: <target>: No <item> matches the \"b\" target.",
-      '6 interaction-invalid: <item>: match="c" doesn\'t name a <target>.',
+      "4 component-invalid: <target>: No <item> matches the \"b\" target.",
+      '6 component-invalid: <item>: match="c" doesn\'t name a <target>.',
     ]);
   });
 
   it("checks required and single children", () => {
     expect(messages('<course-teach-back id="t">\n  <prompt>A</prompt>\n  <prompt>B</prompt>\n</course-teach-back>\n')).toEqual([
-      "1 interaction-invalid: <course-teach-back> can only have one <prompt>.",
-      "1 interaction-invalid: <course-teach-back> needs a <rubric>.",
+      "1 component-invalid: <course-teach-back> can only have one <prompt>.",
+      "1 component-invalid: <course-teach-back> needs a <rubric>.",
     ]);
   });
 
   it("checks plain text and limits", () => {
     const quiz = (choice: string) =>
       messages(`<course-quiz id="q">\n  <prompt>Q?</prompt>\n  <choice id="a" correct>${choice}</choice>\n  <choice id="b">B</choice>\n</course-quiz>\n`);
-    expect(quiz("Use `npm`")).toEqual(["3 interaction-invalid: <choice>: Use plain text here, not Markdown."]);
-    expect(quiz("Two\nlines")).toEqual(["3 interaction-invalid: <choice>: Keep it on one line."]);
-    expect(quiz("x".repeat(513))).toEqual(["3 interaction-invalid: <choice>: Keep it to 512 characters or fewer."]);
+    expect(quiz("Use `npm`")).toEqual(["3 component-invalid: <choice>: Use plain text here, not Markdown."]);
+    expect(quiz("Two\nlines")).toEqual(["3 component-invalid: <choice>: Keep it on one line."]);
+    expect(quiz("x".repeat(513))).toEqual(["3 component-invalid: <choice>: Keep it to 512 characters or fewer."]);
     expect(messages(`<course-question>\n  <prompt>${"x".repeat(1025)}</prompt>\n</course-question>\n`)).toEqual([
-      "2 interaction-invalid: <prompt>: Keep it to 1,024 characters or fewer.",
+      "2 component-invalid: <prompt>: Keep it to 1,024 characters or fewer.",
     ]);
   });
 
   it("checks IDs are valid and unique", () => {
     const quiz = (id: string) => `<course-quiz id="${id}">\n  <prompt>Q?</prompt>\n  <answer>A</answer>\n</course-quiz>\n`;
-    expect(messages(quiz("Bad_ID"))).toEqual(["1 interaction-invalid: <course-quiz>: Use only lowercase letters, numbers, and single hyphens."]);
-    expect(messages(`${quiz("same")}\n${quiz("same")}`)).toEqual(['6 duplicate-interaction-id: The id "same" is already used on line 1.']);
+    expect(messages(quiz("Bad_ID"))).toEqual(["1 component-invalid: <course-quiz>: Use only lowercase letters, numbers, and single hyphens."]);
+    expect(messages(`${quiz("same")}\n${quiz("same")}`)).toEqual(['6 duplicate-component-id: The id "same" is already used on line 1.']);
   });
 
   it("reports nesting, unclosed, unmatched, and malformed tags", () => {
     expect(messages('<course-quiz id="a">\n  <prompt>Q</prompt>\n  <answer>A</answer>\n\n<course-question>\n')).toEqual([
-      "1 interaction-syntax: <course-quiz> is never closed.",
-      "5 interaction-syntax: <course-question> can't go inside <course-quiz>. Close it first.",
+      "1 component-syntax: <course-quiz> is never closed.",
+      "5 component-syntax: <course-question> can't go inside <course-quiz>. Close it first.",
     ]);
-    expect(messages("</course-quiz>\n")).toEqual(["1 interaction-syntax: </course-quiz> has no opening tag."]);
-    expect(messages('<course-quiz id="a>\n')).toEqual(["1 interaction-syntax: This tag isn't well formed. Check its quotes and closing >."]);
-    expect(messages("<course-verbatim/>\n")).toEqual(["1 interaction-syntax: Close <course-verbatim> with </course-verbatim> instead of />."]);
+    expect(messages("</course-quiz>\n")).toEqual(["1 component-syntax: </course-quiz> has no opening tag."]);
+    expect(messages('<course-quiz id="a>\n')).toEqual(["1 component-syntax: This tag isn't well formed. Check its quotes and closing >."]);
+    expect(messages("<course-verbatim/>\n")).toEqual(["1 component-syntax: Close <course-verbatim> with </course-verbatim> instead of />."]);
     expect(messages("<course-question>\n  Stray\n  <prompt>Q</prompt>\n</course-question>\n")).toEqual([
-      "1 interaction-syntax: Put text inside <course-question> in a child tag.",
+      "1 component-syntax: Put text inside <course-question> in a child tag.",
     ]);
   });
 
   it("requires blocks on their own lines with blank lines around them", () => {
     const question = "<course-question>\n  <prompt>Q?</prompt>\n</course-question>";
-    expect(messages(`Text right before.\n${question}\n`)).toEqual(["2 interaction-syntax: Add a blank line before <course-question>."]);
-    expect(messages(`Inline ${question}\n`)).toEqual(["1 interaction-syntax: Put <course-question> on a line of its own."]);
-    expect(messages(`${question} after\n`)).toEqual(["3 interaction-syntax: Put </course-question> on a line of its own."]);
+    expect(messages(`Text right before.\n${question}\n`)).toEqual(["2 component-syntax: Add a blank line before <course-question>."]);
+    expect(messages(`Inline ${question}\n`)).toEqual(["1 component-syntax: Put <course-question> on a line of its own."]);
+    expect(messages(`${question} after\n`)).toEqual(["3 component-syntax: Put </course-question> on a line of its own."]);
     expect(messages("<course-verbatim>\n\nSay this.\n\n</course-verbatim>\nRight after.\n")).toEqual([
-      "5 interaction-syntax: Add a blank line after </course-verbatim>.",
+      "5 component-syntax: Add a blank line after </course-verbatim>.",
     ]);
     expect(messages("<course-verbatim>\nSay this.\n</course-verbatim>\n")).toEqual([
-      "1 interaction-syntax: Add a blank line after <course-verbatim> and before </course-verbatim>.",
+      "1 component-syntax: Add a blank line after <course-verbatim> and before </course-verbatim>.",
     ]);
   });
 
@@ -250,10 +250,10 @@ describe("parseInteractions problems", () => {
     const question = "<course-question>\n  <prompt>Q?</prompt>\n</course-question>\n";
     expect(messages(`${question}\n---\n\n## Next\n\n${question}`)).toEqual([]);
     expect(messages(`${question}\nMore text.\n\n---\n`)).toEqual([
-      "1 interaction-placement: A <course-question> must be the last thing in its section, before a --- or the end of the exercise.",
+      "1 component-placement: A <course-question> must be the last thing in its section, before a --- or the end of the exercise.",
     ]);
     expect(messages(`${question}\n${question}`)).toEqual([
-      "1 interaction-placement: A <course-question> must be the last thing in its section, before a --- or the end of the exercise.",
+      "1 component-placement: A <course-question> must be the last thing in its section, before a --- or the end of the exercise.",
     ]);
   });
 });

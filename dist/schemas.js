@@ -35,11 +35,11 @@ export const exerciseFrontmatterSchema = z.strictObject({
     "agent-instructions": z.string().min(1).optional(),
 });
 /**
- * Interactions: the `course-*` tags in an exercise body, as parsed by
- * `parseInteractions`. Text that can hold Markdown is kept as Markdown source.
+ * Interactive components: the `course-*` tags in an exercise body, as parsed by
+ * `parseComponents`. Text that can hold Markdown is kept as Markdown source.
  * The limits are the spec's, so a course that fits in one school fits in all.
  */
-export const INTERACTION_LIMITS = {
+export const COMPONENT_LIMITS = {
     choices: { min: 2, max: 8 },
     targets: { min: 2, max: 8 },
     items: { max: 16 },
@@ -49,25 +49,25 @@ export const INTERACTION_LIMITS = {
     longText: 2048,
 };
 const limit = (max) => `Keep it to ${max.toLocaleString("en-US")} characters or fewer.`;
-const interactionIdSchema = z.string().min(1).max(64).regex(namePattern, nameError);
+const componentIdSchema = z.string().min(1).max(64).regex(namePattern, nameError);
 /** Markdown source: `<prompt>`, `<explanation>`, `<goal>`, and `<sample-answer>`. */
-const promptSchema = z.string().min(1).max(INTERACTION_LIMITS.prompt, limit(INTERACTION_LIMITS.prompt));
-const longTextSchema = z.string().min(1).max(INTERACTION_LIMITS.longText, limit(INTERACTION_LIMITS.longText));
+const promptSchema = z.string().min(1).max(COMPONENT_LIMITS.prompt, limit(COMPONENT_LIMITS.prompt));
+const longTextSchema = z.string().min(1).max(COMPONENT_LIMITS.longText, limit(COMPONENT_LIMITS.longText));
 /** One line of plain text: `<choice>`, `<target>`, `<item>`, `<answer>`, and `<criterion>`. */
 const plainTextSchema = z
     .string()
     .min(1)
-    .max(INTERACTION_LIMITS.plainText, limit(INTERACTION_LIMITS.plainText))
+    .max(COMPONENT_LIMITS.plainText, limit(COMPONENT_LIMITS.plainText))
     .regex(/^[^\n]*$/, { error: "Keep it on one line." })
     .refine((text) => !/`|\*\*|__|\[[^\]]*\]\([^)]*\)/.test(text), { error: "Use plain text here, not Markdown." });
 const rubricSchema = z
     .array(plainTextSchema)
     .min(1, "Add at least one <criterion>.")
-    .max(INTERACTION_LIMITS.criteria.max, `Use at most ${INTERACTION_LIMITS.criteria.max} criteria.`);
+    .max(COMPONENT_LIMITS.criteria.max, `Use at most ${COMPONENT_LIMITS.criteria.max} criteria.`);
 const unique = (ids) => new Set(ids).size === ids.length;
 const questionSchema = z.strictObject({
     type: z.literal("question"),
-    id: interactionIdSchema.optional(),
+    id: componentIdSchema.optional(),
     prompt: promptSchema,
     goal: longTextSchema.optional(),
     sampleAnswer: longTextSchema.optional(),
@@ -75,17 +75,17 @@ const questionSchema = z.strictObject({
 const quizSchema = z
     .strictObject({
     type: z.literal("quiz"),
-    id: interactionIdSchema,
+    id: componentIdSchema,
     required: z.boolean(),
     prompt: promptSchema,
     choices: z
         .array(z.strictObject({
-        id: interactionIdSchema,
+        id: componentIdSchema,
         label: plainTextSchema,
         correct: z.boolean(),
         feedback: longTextSchema.optional(),
     }))
-        .max(INTERACTION_LIMITS.choices.max, `Use at most ${INTERACTION_LIMITS.choices.max} choices.`),
+        .max(COMPONENT_LIMITS.choices.max, `Use at most ${COMPONENT_LIMITS.choices.max} choices.`),
     answer: plainTextSchema.optional(),
     rubric: rubricSchema.optional(),
     explanation: longTextSchema.optional(),
@@ -94,15 +94,15 @@ const quizSchema = z
     const issue = (message, path = []) => ctx.addIssue({ code: "custom", message, path });
     if (quiz.choices.length === 0) {
         if (quiz.answer === undefined)
-            issue(`Add ${INTERACTION_LIMITS.choices.min} to ${INTERACTION_LIMITS.choices.max} <choice>s, or an <answer> for a short-answer quiz.`);
+            issue(`Add ${COMPONENT_LIMITS.choices.min} to ${COMPONENT_LIMITS.choices.max} <choice>s, or an <answer> for a short-answer quiz.`);
         return;
     }
     if (quiz.answer !== undefined)
         issue("Use either <choice>s or an <answer>, not both.", ["answer"]);
     if (quiz.rubric !== undefined)
         issue("A <rubric> is only allowed in a short-answer quiz, with an <answer>.", ["rubric"]);
-    if (quiz.choices.length < INTERACTION_LIMITS.choices.min)
-        issue(`Add at least ${INTERACTION_LIMITS.choices.min} choices.`, ["choices"]);
+    if (quiz.choices.length < COMPONENT_LIMITS.choices.min)
+        issue(`Add at least ${COMPONENT_LIMITS.choices.min} choices.`, ["choices"]);
     if (quiz.choices.filter((choice) => choice.correct).length !== 1)
         issue("Mark exactly one <choice> correct.", ["choices"]);
     if (!unique(quiz.choices.map((choice) => choice.id)))
@@ -111,16 +111,16 @@ const quizSchema = z
 const matchingSchema = z
     .strictObject({
     type: z.literal("matching"),
-    id: interactionIdSchema,
+    id: componentIdSchema,
     prompt: promptSchema,
     targets: z
-        .array(z.strictObject({ id: interactionIdSchema, label: plainTextSchema }))
-        .min(INTERACTION_LIMITS.targets.min, `Add at least ${INTERACTION_LIMITS.targets.min} <target>s.`)
-        .max(INTERACTION_LIMITS.targets.max, `Use at most ${INTERACTION_LIMITS.targets.max} targets.`),
+        .array(z.strictObject({ id: componentIdSchema, label: plainTextSchema }))
+        .min(COMPONENT_LIMITS.targets.min, `Add at least ${COMPONENT_LIMITS.targets.min} <target>s.`)
+        .max(COMPONENT_LIMITS.targets.max, `Use at most ${COMPONENT_LIMITS.targets.max} targets.`),
     items: z
-        .array(z.strictObject({ match: interactionIdSchema, label: plainTextSchema }))
+        .array(z.strictObject({ match: componentIdSchema, label: plainTextSchema }))
         .min(1, "Add at least one <item>.")
-        .max(INTERACTION_LIMITS.items.max, `Use at most ${INTERACTION_LIMITS.items.max} items.`),
+        .max(COMPONENT_LIMITS.items.max, `Use at most ${COMPONENT_LIMITS.items.max} items.`),
     explanation: longTextSchema.optional(),
 })
     .superRefine((matching, ctx) => {
@@ -140,7 +140,7 @@ const matchingSchema = z
 });
 const teachBackSchema = z.strictObject({
     type: z.literal("teach-back"),
-    id: interactionIdSchema,
+    id: componentIdSchema,
     prompt: promptSchema,
     rubric: rubricSchema,
     sampleAnswer: longTextSchema.optional(),
@@ -149,7 +149,7 @@ const verbatimSchema = z.strictObject({
     type: z.literal("verbatim"),
     content: z.string().min(1, "Add the prose to deliver as written."),
 });
-export const interactionSchema = z.discriminatedUnion("type", [
+export const componentSchema = z.discriminatedUnion("type", [
     questionSchema,
     quizSchema,
     matchingSchema,

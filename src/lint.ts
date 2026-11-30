@@ -1,7 +1,7 @@
 import { LineCounter, parseDocument, isMap, isScalar } from "yaml";
 import type { z } from "zod";
-import { parseInteractions } from "./interactions.js";
-import type { InteractionRule } from "./interactions.js";
+import { parseComponents } from "./components.js";
+import type { ComponentRule } from "./components.js";
 import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
 import { courseFrontmatterSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
 
@@ -31,7 +31,7 @@ export type LintRule =
   | "exercise-title"
   | "exercise-slug"
   | "duplicate-slug"
-  | InteractionRule;
+  | ComponentRule;
 
 export const COURSE_FILE = "COURSE.md";
 const exerciseFile = /^exercises\/[^/]+\.md$/;
@@ -63,7 +63,7 @@ export function lintCourse(files: Readonly<Record<string, string>>): LintProblem
       }
       const slug = exerciseSlugFromFilename(file.slice("exercises/".length));
       exercises.push({ slug, file, line: 1 });
-      checkInteractions(file, body.text, body.offset, slug, problems);
+      checkComponents(file, body.text, body.offset, slug, problems);
     }
   } else {
     // A single-file course: each ## section of COURSE.md is an exercise.
@@ -75,7 +75,7 @@ export function lintCourse(files: Readonly<Record<string, string>>): LintProblem
       // Each section runs to the next ## heading. Lines here are 1-based in the file.
       const end = sections[index + 1]?.line ?? courseBody.offset + lines.length + 1;
       const section = lines.slice(line - courseBody.offset, end - courseBody.offset - 1).join("\n");
-      checkInteractions(COURSE_FILE, section, line, slug, problems);
+      checkComponents(COURSE_FILE, section, line, slug, problems);
     });
     if (exercises.length === 0) {
       problems.push({
@@ -109,13 +109,13 @@ export function lintCourse(files: Readonly<Record<string, string>>): LintProblem
   return problems;
 }
 
-/** Adds problems with an exercise's interaction tags. `offset` is the number of file lines before `body`. */
-function checkInteractions(file: string, body: string, offset: number, slug: string, problems: LintProblem[]): void {
-  const { interactions, problems: found } = parseInteractions(body);
+/** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */
+function checkComponents(file: string, body: string, offset: number, slug: string, problems: LintProblem[]): void {
+  const { components, problems: found } = parseComponents(body);
   for (const { line, rule, message } of found) problems.push({ file, line: offset + line, rule, message });
   if (slug !== INTERVIEW_SLUG) return;
-  for (const { interaction, line } of interactions) {
-    problems.push({ file, line: offset + line, rule: "interaction-placement", message: `Interviews are plain prose, so they can't have a <course-${interaction.type}>.` });
+  for (const { component, line } of components) {
+    problems.push({ file, line: offset + line, rule: "component-placement", message: `Interviews are plain prose, so they can't have a <course-${component.type}>.` });
   }
 }
 

@@ -1,5 +1,5 @@
 import { LineCounter, parseDocument, isMap, isScalar } from "yaml";
-import { parseInteractions } from "./interactions.js";
+import { parseComponents } from "./components.js";
 import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
 import { courseFrontmatterSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
 export const COURSE_FILE = "COURSE.md";
@@ -27,7 +27,7 @@ export function lintCourse(files) {
             }
             const slug = exerciseSlugFromFilename(file.slice("exercises/".length));
             exercises.push({ slug, file, line: 1 });
-            checkInteractions(file, body.text, body.offset, slug, problems);
+            checkComponents(file, body.text, body.offset, slug, problems);
         }
     }
     else {
@@ -40,7 +40,7 @@ export function lintCourse(files) {
             // Each section runs to the next ## heading. Lines here are 1-based in the file.
             const end = sections[index + 1]?.line ?? courseBody.offset + lines.length + 1;
             const section = lines.slice(line - courseBody.offset, end - courseBody.offset - 1).join("\n");
-            checkInteractions(COURSE_FILE, section, line, slug, problems);
+            checkComponents(COURSE_FILE, section, line, slug, problems);
         });
         if (exercises.length === 0) {
             problems.push({
@@ -72,15 +72,15 @@ export function lintCourse(files) {
     }
     return problems;
 }
-/** Adds problems with an exercise's interaction tags. `offset` is the number of file lines before `body`. */
-function checkInteractions(file, body, offset, slug, problems) {
-    const { interactions, problems: found } = parseInteractions(body);
+/** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */
+function checkComponents(file, body, offset, slug, problems) {
+    const { components, problems: found } = parseComponents(body);
     for (const { line, rule, message } of found)
         problems.push({ file, line: offset + line, rule, message });
     if (slug !== INTERVIEW_SLUG)
         return;
-    for (const { interaction, line } of interactions) {
-        problems.push({ file, line: offset + line, rule: "interaction-placement", message: `Interviews are plain prose, so they can't have a <course-${interaction.type}>.` });
+    for (const { component, line } of components) {
+        problems.push({ file, line: offset + line, rule: "component-placement", message: `Interviews are plain prose, so they can't have a <course-${component.type}>.` });
     }
 }
 /** Validates a file's frontmatter, adding any problems, and returns the body after it. */

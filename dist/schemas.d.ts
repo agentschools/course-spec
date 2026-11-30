@@ -16,11 +16,11 @@ export declare const exerciseFrontmatterSchema: z.ZodObject<{
 export type CourseFrontmatter = z.infer<typeof courseFrontmatterSchema>;
 export type ExerciseFrontmatter = z.infer<typeof exerciseFrontmatterSchema>;
 /**
- * Interactions: the `course-*` tags in an exercise body, as parsed by
- * `parseInteractions`. Text that can hold Markdown is kept as Markdown source.
+ * Interactive components: the `course-*` tags in an exercise body, as parsed by
+ * `parseComponents`. Text that can hold Markdown is kept as Markdown source.
  * The limits are the spec's, so a course that fits in one school fits in all.
  */
-export declare const INTERACTION_LIMITS: {
+export declare const COMPONENT_LIMITS: {
     readonly choices: {
         readonly min: 2;
         readonly max: 8;
@@ -39,7 +39,7 @@ export declare const INTERACTION_LIMITS: {
     readonly plainText: 512;
     readonly longText: 2048;
 };
-export declare const interactionSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
+export declare const componentSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     type: z.ZodLiteral<"question">;
     id: z.ZodOptional<z.ZodString>;
     prompt: z.ZodString;
@@ -82,4 +82,4 @@ export declare const interactionSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     type: z.ZodLiteral<"verbatim">;
     content: z.ZodString;
 }, z.core.$strict>], "type">;
-export type Interaction = z.infer<typeof interactionSchema>;
+export type Component = z.infer<typeof componentSchema>;

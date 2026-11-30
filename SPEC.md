@@ -141,9 +141,9 @@ Tell the agent to wait for the student's reply at each of these moments, and put
 
 Be honest where a demo cuts corners (for example, a button that stands in for a signed-in user), and make sure the course's code doesn't contradict what the course teaches.
 
-## Interactions
+## Interactive components
 
-Interaction tags mark the moments where the student answers something: a question that leads into the next section, a quiz, a matching exercise, or an explanation in their own words. Authors describe the interaction and what it's for. Each school decides how to show it, as buttons, drag-and-drop, or plain chat, and how to record the result. The tags sit in the exercise body, so the course is still one Markdown file per exercise.
+Interactive components mark the moments where the student answers something: a question that leads into the next section, a quiz, a matching exercise, or an explanation in their own words. Authors describe what the student does and what it's for. Each school decides how to show it, as buttons, drag-and-drop, or plain chat, and how to record the result. The tags sit in the exercise body, so the course is still one Markdown file per exercise.
 
 | Tag                 | Graded | The agent may reword the prompt | For                                               |
 | ------------------- | ------ | ------------------------------- | ------------------------------------------------- |
@@ -153,7 +153,7 @@ Interaction tags mark the moments where the student answers something: a questio
 | `course-teach-back` | yes    | yes                             | The student explains something in their own words |
 | `course-verbatim`   | no     | no                              | Prose to deliver as written                       |
 
-Graded means there's a right answer or a rubric, not that the school records a score. Interactions never complete an exercise: the check in `agent-instructions` does. Interviews are plain prose, so they don't use these tags.
+Graded means there's a right answer or a rubric, not that the school records a score. Interactive components never complete an exercise: the check in `agent-instructions` does. Interviews are plain prose, so they don't use these tags.
 
 ### Questions
 
