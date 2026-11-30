@@ -13,6 +13,10 @@ import type { Component } from "./schemas.js";
  * reported and ignored. Blocks that still can't be used, an unknown tag or a
  * component with errors, come back as fallbacks, whose text a school passes to
  * the agent.
+ *
+ * Custom components, named `course-<school>-<name>`, come back with their
+ * positions but unparsed: the school that owns one parses it, and other schools
+ * treat it like a fallback. Only their layout is checked.
  */
 
 export interface ParsedComponent {
@@ -24,8 +28,8 @@ export interface ParsedComponent {
   end: number;
 }
 
-/** A `course-*` block that isn't a usable component: an unknown tag, or a component with errors. */
-export interface FallbackBlock {
+/** A `course-*` block that isn't a parsed spec component: a custom component, an unknown tag, or a component with errors. */
+export interface Block {
   tag: string;
   line: number;
   start: number;
@@ -47,19 +51,32 @@ export interface ComponentProblem {
 
 export function parseComponents(markdown: string): {
   components: ParsedComponent[];
-  fallbacks: FallbackBlock[];
+  custom: Block[];
+  fallbacks: Block[];
   problems: ComponentProblem[];
 } {
   const problems: ComponentProblem[] = [];
   const components: ParsedComponent[] = [];
-  const fallbacks: FallbackBlock[] = [];
+  const custom: Block[] = [];
+  const fallbacks: Block[] = [];
   const lineAt = lineIndex(markdown);
   const report = (offset: number, rule: ComponentRule, message: string) => problems.push({ line: lineAt(offset), rule, message });
 
   const ids = new Map<string, number>();
   for (const root of findRoots(markdown, report)) {
     checkPlacement(markdown, root, report);
-    const fallback = () => fallbacks.push({ tag: root.name, line: lineAt(root.start), start: root.start, end: root.end });
+    const block = { tag: root.name, line: lineAt(root.start), start: root.start, end: root.end };
+    const fallback = () => fallbacks.push(block);
+    if (!(root.name in roots)) {
+      const problem = unknownName(root.name);
+      if (problem === undefined) {
+        custom.push(block);
+      } else {
+        report(root.start, "component-unknown", problem);
+        fallback();
+      }
+      continue;
+    }
     const built = build(markdown, root, report);
     if (built === undefined) {
       fallback();
@@ -88,7 +105,7 @@ export function parseComponents(markdown: string): {
     components.push({ component, line: lineAt(root.start), start: root.start, end: root.end });
   }
 
-  return { components, fallbacks, problems: problems.sort((a, b) => a.line - b.line) };
+  return { components, custom, fallbacks, problems: problems.sort((a, b) => a.line - b.line) };
 }
 
 type Report = (offset: number, rule: ComponentRule, message: string) => void;
@@ -148,6 +165,37 @@ const children: Record<string, TagSpec> = {
 };
 
 export const COMPONENT_TAGS = Object.keys(roots);
+
+/**
+ * Why a tag that isn't a spec component isn't a valid custom one either, or
+ * undefined when it's a custom component. One-word names like `course-poll` are
+ * reserved for the spec, which also catches most typos. Names a couple of
+ * letters from a spec component with the same shape, like `course-teach-bak`,
+ * are typos too.
+ */
+function unknownName(name: string): string | undefined {
+  const known = COMPONENT_TAGS.map((tag) => `<${tag}>`).join(", ");
+  const parts = (tag: string) => tag.split("-").length;
+  // A typo keeps the name's shape. A school's name adds a part, so <course-x-quiz> is custom.
+  const close = COMPONENT_TAGS.find((tag) => parts(tag) === parts(name) && editDistance(tag, name) <= 2);
+  if (close !== undefined) return `Unknown component <${name}>. Did you mean <${close}>?`;
+  if (!name.slice("course-".length).includes("-")) {
+    return `Unknown component <${name}>. Use ${known}, or name a custom component with your school's name, like <course-yourschool-${name.slice("course-".length)}>.`;
+  }
+  return undefined;
+}
+
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[b.length]!;
+}
 
 const tagPattern = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
 const attributePattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
@@ -257,11 +305,7 @@ function build(
   root: Element,
   report: Report,
 ): { data: Record<string, unknown>; locate: (path: PropertyKey[]) => { offset: number; tag: string } } | undefined {
-  const spec = roots[root.name];
-  if (spec === undefined) {
-    report(root.start, "component-unknown", `Unknown tag <${root.name}>. Use ${COMPONENT_TAGS.map((tag) => `<${tag}>`).join(", ")}.`);
-    return undefined;
-  }
+  const spec = roots[root.name]!;
 
   let ok = checkElement(markdown, root, spec, report);
   const childrenOf = (element: Element, name: string) => element.children.filter((child) => child.name === name);

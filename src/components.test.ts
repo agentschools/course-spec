@@ -137,7 +137,7 @@ Write \`<course-quiz>\` to add a quiz. <!-- <course-nope> -->
 
 <video controls src="x.mp4"></video>
 `),
-    ).toEqual({ components: [], fallbacks: [], problems: [] });
+    ).toEqual({ components: [], custom: [], fallbacks: [], problems: [] });
   });
 });
 
@@ -176,10 +176,36 @@ describe("parseComponents forward compatibility", () => {
   });
 });
 
+describe("parseComponents custom components", () => {
+  it("returns course-<school>-<name> tags unparsed, with positions", () => {
+    const poll = '<course-sherpa-poll id="flavor" multiple>\n  <prompt>Which flavors?</prompt>\n  <option>Vanilla</option>\n</course-sherpa-poll>';
+    const short = "<course-x-quiz>\n  <prompt>Q?</prompt>\n</course-x-quiz>";
+    const markdown = `Intro.\n\n${poll}\n\n${short}\n`;
+    const { components, custom, fallbacks, problems } = parse(markdown);
+    expect({ components, fallbacks, problems }).toEqual({ components: [], fallbacks: [], problems: [] });
+    expect(custom.map(({ tag, line }) => ({ tag, line }))).toEqual([
+      { tag: "course-sherpa-poll", line: 3 },
+      { tag: "course-x-quiz", line: 8 },
+    ]);
+    expect(custom.map(({ start, end }) => markdown.slice(start, end))).toEqual([poll, short]);
+  });
+
+  it("checks their layout", () => {
+    expect(messages("Text.\n<course-sherpa-poll>\n  <prompt>Q?</prompt>\n</course-sherpa-poll>\n")).toEqual([
+      "2 component-syntax: Add a blank line before <course-sherpa-poll>.",
+    ]);
+    expect(messages("<course-sherpa-poll>\n  <prompt>Q?</prompt>\n")).toEqual(["1 component-syntax: <course-sherpa-poll> is never closed."]);
+  });
+});
+
 describe("parseComponents problems", () => {
   it("reports unknown tags, children, and attributes", () => {
     expect(messages('<course-poll id="x">\n</course-poll>\n')).toEqual([
-      "1 component-unknown: Unknown tag <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>.",
+      "1 component-unknown: Unknown component <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>, or name a custom component with your school's name, like <course-yourschool-poll>.",
+    ]);
+    expect(messages("<course-quizz>\n</course-quizz>\n")).toEqual(["1 component-unknown: Unknown component <course-quizz>. Did you mean <course-quiz>?"]);
+    expect(messages("<course-teach-bak>\n</course-teach-bak>\n")).toEqual([
+      "1 component-unknown: Unknown component <course-teach-bak>. Did you mean <course-teach-back>?",
     ]);
     expect(messages('<course-quiz id="x" mode="practice">\n  <prompt>Q?</prompt>\n  <hint>H</hint>\n  <answer>A</answer>\n</course-quiz>\n')).toEqual([
       "1 component-unknown: <course-quiz> doesn't take mode.",

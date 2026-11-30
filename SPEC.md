@@ -258,9 +258,17 @@ Schools may show the body on the web. Until the student has answered, schools hi
 
 On GitHub and other Markdown viewers, the tags are stripped and their text runs together. Attribute values like `correct` are hidden, but child text like `<answer>` isn't.
 
+### Custom components
+
+A school can add its own components without changing the spec. Name them `course-<school>-<name>`, like `course-sherpa-poll`, and document them in the school's own docs. One-word names like `course-poll` are reserved for the spec. A custom component that several schools want can become a spec component with a one-word name.
+
+Write custom components like the spec's: tags on lines of their own, a blank line before and after, and readable text inside. A school that doesn't know a component passes its text to the agent, so it should make sense as plain text.
+
 ### Unknown tags
 
-Linting fails on an unknown `course-*` tag, child, or attribute, so typos fail loudly. Schools are forgiving instead, so components can grow without breaking older schools. A school ignores attributes and children it doesn't know, and passes a tag it doesn't know, or a component with errors, to the agent as text.
+Linting fails on a `course-*` tag that isn't a spec component or a valid custom name, and on an unknown child or attribute of a spec component, so typos fail loudly. It checks custom components' layout, not their contents.
+
+Schools are forgiving instead, so components can grow without breaking older schools. A school ignores attributes and children it doesn't know, and passes a component it doesn't know, or one with errors, to the agent as text.
 
 Because older schools ignore what they don't know, new attributes and children should be optional additions. A change that would mean something different to an older school, like allowing two correct choices, needs a new attribute or a new component instead.
 

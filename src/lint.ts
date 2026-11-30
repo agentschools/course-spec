@@ -111,11 +111,12 @@ export function lintCourse(files: Readonly<Record<string, string>>): LintProblem
 
 /** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */
 function checkComponents(file: string, body: string, offset: number, slug: string, problems: LintProblem[]): void {
-  const { components, problems: found } = parseComponents(body);
+  const { components, custom, problems: found } = parseComponents(body);
   for (const { line, rule, message } of found) problems.push({ file, line: offset + line, rule, message });
   if (slug !== INTERVIEW_SLUG) return;
-  for (const { component, line } of components) {
-    problems.push({ file, line: offset + line, rule: "component-placement", message: `Interviews are plain prose, so they can't have a <course-${component.type}>.` });
+  const tags = [...components.map(({ component, line }) => ({ tag: `course-${component.type}`, line })), ...custom];
+  for (const { tag, line } of tags.sort((a, b) => a.line - b.line)) {
+    problems.push({ file, line: offset + line, rule: "component-placement", message: `Interviews are plain prose, so they can't have a <${tag}>.` });
   }
 }
 

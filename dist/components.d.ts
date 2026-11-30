@@ -11,6 +11,10 @@ import type { Component } from "./schemas.js";
  * reported and ignored. Blocks that still can't be used, an unknown tag or a
  * component with errors, come back as fallbacks, whose text a school passes to
  * the agent.
+ *
+ * Custom components, named `course-<school>-<name>`, come back with their
+ * positions but unparsed: the school that owns one parses it, and other schools
+ * treat it like a fallback. Only their layout is checked.
  */
 export interface ParsedComponent {
     component: Component;
@@ -20,8 +24,8 @@ export interface ParsedComponent {
     start: number;
     end: number;
 }
-/** A `course-*` block that isn't a usable component: an unknown tag, or a component with errors. */
-export interface FallbackBlock {
+/** A `course-*` block that isn't a parsed spec component: a custom component, an unknown tag, or a component with errors. */
+export interface Block {
     tag: string;
     line: number;
     start: number;
@@ -35,7 +39,8 @@ export interface ComponentProblem {
 }
 export declare function parseComponents(markdown: string): {
     components: ParsedComponent[];
-    fallbacks: FallbackBlock[];
+    custom: Block[];
+    fallbacks: Block[];
     problems: ComponentProblem[];
 };
 export declare const COMPONENT_TAGS: string[];

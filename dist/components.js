@@ -2,13 +2,26 @@ import { componentSchema } from "./schemas.js";
 export function parseComponents(markdown) {
     const problems = [];
     const components = [];
+    const custom = [];
     const fallbacks = [];
     const lineAt = lineIndex(markdown);
     const report = (offset, rule, message) => problems.push({ line: lineAt(offset), rule, message });
     const ids = new Map();
     for (const root of findRoots(markdown, report)) {
         checkPlacement(markdown, root, report);
-        const fallback = () => fallbacks.push({ tag: root.name, line: lineAt(root.start), start: root.start, end: root.end });
+        const block = { tag: root.name, line: lineAt(root.start), start: root.start, end: root.end };
+        const fallback = () => fallbacks.push(block);
+        if (!(root.name in roots)) {
+            const problem = unknownName(root.name);
+            if (problem === undefined) {
+                custom.push(block);
+            }
+            else {
+                report(root.start, "component-unknown", problem);
+                fallback();
+            }
+            continue;
+        }
         const built = build(markdown, root, report);
         if (built === undefined) {
             fallback();
@@ -35,7 +48,7 @@ export function parseComponents(markdown) {
         }
         components.push({ component, line: lineAt(root.start), start: root.start, end: root.end });
     }
-    return { components, fallbacks, problems: problems.sort((a, b) => a.line - b.line) };
+    return { components, custom, fallbacks, problems: problems.sort((a, b) => a.line - b.line) };
 }
 const one = { min: 1, max: 1 };
 const optional = { min: 0, max: 1 };
@@ -67,6 +80,36 @@ const children = {
     criterion: { content: "plain", attributes: {} },
 };
 export const COMPONENT_TAGS = Object.keys(roots);
+/**
+ * Why a tag that isn't a spec component isn't a valid custom one either, or
+ * undefined when it's a custom component. One-word names like `course-poll` are
+ * reserved for the spec, which also catches most typos. Names a couple of
+ * letters from a spec component with the same shape, like `course-teach-bak`,
+ * are typos too.
+ */
+function unknownName(name) {
+    const known = COMPONENT_TAGS.map((tag) => `<${tag}>`).join(", ");
+    const parts = (tag) => tag.split("-").length;
+    // A typo keeps the name's shape. A school's name adds a part, so <course-x-quiz> is custom.
+    const close = COMPONENT_TAGS.find((tag) => parts(tag) === parts(name) && editDistance(tag, name) <= 2);
+    if (close !== undefined)
+        return `Unknown component <${name}>. Did you mean <${close}>?`;
+    if (!name.slice("course-".length).includes("-")) {
+        return `Unknown component <${name}>. Use ${known}, or name a custom component with your school's name, like <course-yourschool-${name.slice("course-".length)}>.`;
+    }
+    return undefined;
+}
+function editDistance(a, b) {
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i++) {
+        const current = [i];
+        for (let j = 1; j <= b.length; j++) {
+            current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        previous = current;
+    }
+    return previous[b.length];
+}
 const tagPattern = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
 const attributePattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 /** Parses the course-* blocks and their children into elements, reporting syntax problems. */
@@ -166,10 +209,6 @@ function checkPlacement(markdown, root, report) {
 /** Turns a parsed block into data for the schema, with a way to find the source of each schema issue. */
 function build(markdown, root, report) {
     const spec = roots[root.name];
-    if (spec === undefined) {
-        report(root.start, "component-unknown", `Unknown tag <${root.name}>. Use ${COMPONENT_TAGS.map((tag) => `<${tag}>`).join(", ")}.`);
-        return undefined;
-    }
     let ok = checkElement(markdown, root, spec, report);
     const childrenOf = (element, name) => element.children.filter((child) => child.name === name);
     const text = (element) => (element ? contentOf(markdown, element, (children[element.name] ?? spec).content) : undefined);
