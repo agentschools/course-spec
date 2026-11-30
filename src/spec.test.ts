@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
-import { courseFrontmatterSchema, courseNameSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
+import { INTERACTION_TAGS, parseInteractions } from "./interactions.js";
+import { courseFrontmatterSchema, courseNameSchema, exerciseFrontmatterSchema, exerciseSlugSchema, INTERACTION_LIMITS } from "./schemas.js";
 
 // SPEC.md describes the format in prose. These check its claims and examples
 // against the code, so the two can't drift apart.
@@ -44,6 +45,23 @@ describe("SPEC.md", () => {
     expect(slugFromHeading("Create a counter")).toBe("create-a-counter");
     expect(spec).toContain("`## Create a counter` is `create-a-counter`");
     expect(exerciseSlugSchema.safeParse("your-first-object").success).toBe(true);
+  });
+});
+
+describe("SPEC.md interactions", () => {
+  it("has interaction examples that parse without problems", () => {
+    const examples = [...spec.matchAll(/```html\n([\s\S]*?)```/g)].map(([, html]) => html!).filter((html) => html.includes("<course-"));
+    expect(examples.length).toBeGreaterThanOrEqual(INTERACTION_TAGS.length);
+    for (const tag of INTERACTION_TAGS) expect(examples.some((html) => html.startsWith(`<${tag}`)), tag).toBe(true);
+    for (const html of examples) expect(parseInteractions(html).problems, html).toEqual([]);
+  });
+
+  it("states the real limits", () => {
+    const { choices, targets, items, criteria, prompt, plainText, longText } = INTERACTION_LIMITS;
+    expect(spec).toContain(`${choices.min} to ${choices.max} choices, ${targets.min} to ${targets.max} targets, up to ${items.max} items, and up to ${criteria.max} criteria`);
+    expect(spec).toContain(`Prompts can be up to ${prompt.toLocaleString("en-US")} characters`);
+    expect(spec).toContain(`can be up to ${plainText}.`);
+    expect(spec).toContain(`can be up to ${longText.toLocaleString("en-US")}.`);
   });
 });
 

@@ -1,0 +1,385 @@
+import { interactionSchema } from "./schemas.js";
+export function parseInteractions(markdown) {
+    const problems = [];
+    const interactions = [];
+    const lineAt = lineIndex(markdown);
+    const report = (offset, rule, message) => problems.push({ line: lineAt(offset), rule, message });
+    const ids = new Map();
+    for (const root of findRoots(markdown, report)) {
+        checkPlacement(markdown, root, report);
+        const built = build(markdown, root, report);
+        if (built === undefined)
+            continue;
+        const result = interactionSchema.safeParse(built.data);
+        if (!result.success) {
+            for (const issue of result.error.issues) {
+                const { offset, tag } = built.locate(issue.path);
+                report(offset, "interaction-invalid", `<${tag}>: ${issue.message}`);
+            }
+            continue;
+        }
+        const interaction = result.data;
+        if (interaction.type !== "verbatim" && interaction.id !== undefined) {
+            const first = ids.get(interaction.id);
+            if (first !== undefined) {
+                report(root.start, "duplicate-interaction-id", `The id "${interaction.id}" is already used on line ${first}.`);
+            }
+            else {
+                ids.set(interaction.id, lineAt(root.start));
+            }
+        }
+        interactions.push({ interaction, line: lineAt(root.start), start: root.start, end: root.end });
+    }
+    return { interactions, problems: problems.sort((a, b) => a.line - b.line) };
+}
+const one = { min: 1, max: 1 };
+const optional = { min: 0, max: 1 };
+const many = { min: 0, max: Infinity };
+const roots = {
+    "course-question": { content: "container", attributes: { id: "optional" }, children: { prompt: one, goal: optional, "sample-answer": optional } },
+    "course-quiz": {
+        content: "container",
+        attributes: { id: "required", required: "boolean" },
+        children: { prompt: one, choice: many, answer: optional, rubric: optional, explanation: optional },
+    },
+    "course-matching": {
+        content: "container",
+        attributes: { id: "required" },
+        children: { prompt: one, target: many, item: many, explanation: optional },
+    },
+    "course-teach-back": { content: "container", attributes: { id: "required" }, children: { prompt: one, rubric: one, "sample-answer": optional } },
+    "course-verbatim": { content: "markdown", attributes: {} },
+};
+const children = {
+    prompt: { content: "markdown", attributes: {} },
+    goal: { content: "markdown", attributes: {} },
+    "sample-answer": { content: "markdown", attributes: {} },
+    explanation: { content: "markdown", attributes: {} },
+    choice: { content: "plain", attributes: { id: "required", correct: "boolean", feedback: "optional" } },
+    answer: { content: "plain", attributes: {} },
+    target: { content: "plain", attributes: { id: "required" } },
+    item: { content: "plain", attributes: { match: "required" } },
+    rubric: { content: "container", attributes: {}, children: { criterion: many } },
+    criterion: { content: "plain", attributes: {} },
+};
+export const INTERACTION_TAGS = Object.keys(roots);
+const tagPattern = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
+const attributePattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+/** Parses the course-* blocks and their children into elements, reporting syntax problems. */
+function findRoots(markdown, report) {
+    const masked = maskCode(markdown);
+    const found = [];
+    const stack = [];
+    const matched = new Set();
+    for (const match of masked.matchAll(tagPattern)) {
+        const [text, closing, rawName, rawAttributes, selfClosing] = match;
+        const name = rawName.toLowerCase();
+        const offset = match.index;
+        // Outside a block, only course-* tags matter. Other HTML belongs to the Markdown.
+        if (stack.length === 0 && !name.startsWith("course-"))
+            continue;
+        matched.add(offset);
+        if (closing) {
+            const open = stack.at(-1);
+            if (open?.name !== name) {
+                report(offset, "interaction-syntax", open ? `Expected </${open.name}> before </${name}>.` : `</${name}> has no opening tag.`);
+                continue;
+            }
+            stack.pop();
+            open.contentEnd = offset;
+            open.end = offset + text.length;
+            continue;
+        }
+        if (selfClosing) {
+            report(offset, "interaction-syntax", `Close <${name}> with </${name}> instead of />.`);
+            continue;
+        }
+        if (name.startsWith("course-") && stack.length > 0) {
+            report(offset, "interaction-syntax", `<${name}> can't go inside <${stack[0].name}>. Close it first.`);
+            continue;
+        }
+        const attributes = new Map();
+        for (const [, key, double, single, bare] of rawAttributes.matchAll(attributePattern)) {
+            const attribute = key.toLowerCase();
+            if (attributes.has(attribute))
+                report(offset, "interaction-syntax", `<${name}> has ${attribute} twice.`);
+            const value = double ?? single ?? bare;
+            attributes.set(attribute, value === undefined ? true : decodeEntities(value));
+        }
+        const element = { name, attributes, start: offset, end: -1, contentStart: offset + text.length, contentEnd: -1, children: [] };
+        if (stack.length === 0)
+            found.push(element);
+        else
+            stack.at(-1).children.push(element);
+        stack.push(element);
+    }
+    for (const open of stack.reverse()) {
+        report(open.start, "interaction-syntax", `<${open.name}> is never closed.`);
+    }
+    // A `<course-` that didn't parse as a tag is a typo, like a missing quote or >.
+    for (const match of masked.matchAll(/<\/?course-/g)) {
+        if (!matched.has(match.index))
+            report(match.index, "interaction-syntax", "This tag isn't well formed. Check its quotes and closing >.");
+    }
+    return found.filter((root) => root.end !== -1);
+}
+/** Checks a block's CommonMark layout and where it sits in its section. */
+function checkPlacement(markdown, root, report) {
+    const lineStart = markdown.lastIndexOf("\n", root.start - 1) + 1;
+    const before = markdown.slice(lineStart, root.start);
+    const openEnd = markdown.indexOf("\n", root.contentStart);
+    const afterOpen = markdown.slice(root.contentStart, openEnd === -1 ? markdown.length : openEnd);
+    const closeLineEnd = markdown.indexOf("\n", root.end);
+    const afterClose = markdown.slice(root.end, closeLineEnd === -1 ? markdown.length : closeLineEnd);
+    if (!/^ {0,3}$/.test(before) || afterOpen.trim() !== "") {
+        report(root.start, "interaction-syntax", `Put <${root.name}> on a line of its own.`);
+    }
+    else if (root.name === "course-verbatim") {
+        // Without blank lines, CommonMark treats the prose as raw HTML instead of Markdown.
+        const inner = markdown.slice(root.contentStart, root.contentEnd);
+        if (!/^[ \t]*\n[ \t]*\n/.test(inner) || !/\n[ \t]*\n[ \t]*$/.test(inner)) {
+            report(root.start, "interaction-syntax", "Add a blank line after <course-verbatim> and before </course-verbatim>.");
+        }
+    }
+    const previousLine = markdown.slice(markdown.lastIndexOf("\n", Math.max(lineStart - 2, 0)) + 1, Math.max(lineStart - 1, 0));
+    if (lineStart > 0 && previousLine.trim() !== "") {
+        report(root.start, "interaction-syntax", `Add a blank line before <${root.name}>.`);
+    }
+    if (afterClose.trim() !== "") {
+        report(root.end, "interaction-syntax", `Put </${root.name}> on a line of its own.`);
+    }
+    else if (closeLineEnd !== -1) {
+        const nextLineEnd = markdown.indexOf("\n", closeLineEnd + 1);
+        const nextLine = markdown.slice(closeLineEnd + 1, nextLineEnd === -1 ? markdown.length : nextLineEnd);
+        if (nextLine.trim() !== "")
+            report(root.end, "interaction-syntax", `Add a blank line after </${root.name}>.`);
+    }
+    // A question leads into the next section, so nothing else can follow it in this one.
+    if (root.name === "course-question") {
+        for (const line of markdown.slice(closeLineEnd === -1 ? markdown.length : closeLineEnd + 1).split("\n")) {
+            if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line))
+                return;
+            if (line.trim() !== "") {
+                report(root.start, "interaction-placement", "A <course-question> must be the last thing in its section, before a --- or the end of the exercise.");
+                return;
+            }
+        }
+    }
+}
+/** Turns a parsed block into data for the schema, with a way to find the source of each schema issue. */
+function build(markdown, root, report) {
+    const spec = roots[root.name];
+    if (spec === undefined) {
+        report(root.start, "interaction-unknown", `Unknown tag <${root.name}>. Use ${INTERACTION_TAGS.map((tag) => `<${tag}>`).join(", ")}.`);
+        return undefined;
+    }
+    let ok = checkElement(markdown, root, spec, report);
+    const childrenOf = (element, name) => element.children.filter((child) => child.name === name);
+    const text = (element) => (element ? contentOf(markdown, element, (children[element.name] ?? spec).content) : undefined);
+    for (const child of spec.content === "container" ? root.children : []) {
+        const childSpec = spec.children?.[child.name] ? children[child.name] : undefined;
+        if (childSpec === undefined) {
+            report(child.start, "interaction-unknown", `<${child.name}> isn't allowed in <${root.name}>.`);
+            ok = false;
+            continue;
+        }
+        ok = checkElement(markdown, child, childSpec, report) && ok;
+        for (const grandchild of child.children) {
+            const grandchildSpec = childSpec.children?.[grandchild.name] ? children[grandchild.name] : undefined;
+            if (grandchildSpec === undefined) {
+                report(grandchild.start, "interaction-unknown", `<${grandchild.name}> isn't allowed in <${child.name}>.`);
+                ok = false;
+            }
+            else {
+                ok = checkElement(markdown, grandchild, grandchildSpec, report) && ok;
+            }
+        }
+    }
+    if (!ok)
+        return undefined;
+    const single = (name) => childrenOf(root, name)[0];
+    const id = root.attributes.get("id");
+    const locations = {};
+    const data = { type: root.name.slice("course-".length) };
+    if (typeof id === "string")
+        data.id = id;
+    const set = (key, name) => {
+        const element = single(name);
+        locations[key] = element;
+        if (element)
+            data[key] = text(element);
+    };
+    const rubric = () => {
+        const element = single("rubric");
+        if (!element)
+            return;
+        const criteria = childrenOf(element, "criterion");
+        locations.rubric = criteria.length > 0 ? criteria : element;
+        data.rubric = criteria.map((criterion) => text(criterion));
+    };
+    switch (root.name) {
+        case "course-question":
+            set("prompt", "prompt");
+            set("goal", "goal");
+            set("sampleAnswer", "sample-answer");
+            break;
+        case "course-quiz": {
+            data.required = root.attributes.has("required");
+            set("prompt", "prompt");
+            const choices = childrenOf(root, "choice");
+            locations.choices = choices;
+            data.choices = choices.map((choice) => {
+                const feedback = choice.attributes.get("feedback");
+                return {
+                    id: choice.attributes.get("id"),
+                    label: text(choice),
+                    correct: choice.attributes.has("correct"),
+                    ...(typeof feedback === "string" ? { feedback } : {}),
+                };
+            });
+            set("answer", "answer");
+            rubric();
+            set("explanation", "explanation");
+            break;
+        }
+        case "course-matching": {
+            set("prompt", "prompt");
+            const targets = childrenOf(root, "target");
+            const items = childrenOf(root, "item");
+            locations.targets = targets;
+            locations.items = items;
+            data.targets = targets.map((target) => ({ id: target.attributes.get("id"), label: text(target) }));
+            data.items = items.map((item) => ({ match: item.attributes.get("match"), label: text(item) }));
+            set("explanation", "explanation");
+            break;
+        }
+        case "course-teach-back":
+            set("prompt", "prompt");
+            rubric();
+            set("sampleAnswer", "sample-answer");
+            break;
+        case "course-verbatim":
+            data.content = text(root);
+            break;
+    }
+    const locate = (path) => {
+        const [key, index] = path;
+        const location = typeof key === "string" ? locations[key] : undefined;
+        const element = Array.isArray(location) ? (typeof index === "number" ? location[index] : location[0]) : location;
+        return element ? { offset: element.start, tag: element.name } : { offset: root.start, tag: root.name };
+    };
+    return { data, locate };
+}
+/** Checks attributes, child counts, and stray text. Returns false when the element can't be built. */
+function checkElement(markdown, element, spec, report) {
+    let ok = true;
+    for (const [attribute, value] of element.attributes) {
+        const kind = spec.attributes[attribute];
+        if (kind === undefined) {
+            report(element.start, "interaction-unknown", `<${element.name}> doesn't take ${attribute}.`);
+            ok = false;
+        }
+        else if (kind === "boolean" && value !== true) {
+            report(element.start, "interaction-syntax", `Write ${attribute} on its own, without a value.`);
+            ok = false;
+        }
+        else if (kind !== "boolean" && value === true) {
+            report(element.start, "interaction-syntax", `Give ${attribute} a value, like ${attribute}="…".`);
+            ok = false;
+        }
+    }
+    for (const [attribute, kind] of Object.entries(spec.attributes)) {
+        if (kind === "required" && !element.attributes.has(attribute)) {
+            report(element.start, "interaction-invalid", `<${element.name}> needs an ${attribute}.`);
+            ok = false;
+        }
+    }
+    if (spec.content === "container") {
+        for (const [name, { min, max }] of Object.entries(spec.children ?? {})) {
+            const count = element.children.filter((child) => child.name === name).length;
+            if (count < min) {
+                report(element.start, "interaction-invalid", `<${element.name}> needs a <${name}>.`);
+                ok = false;
+            }
+            else if (count > max) {
+                report(element.start, "interaction-invalid", `<${element.name}> can only have one <${name}>.`);
+                ok = false;
+            }
+        }
+        let cursor = element.contentStart;
+        for (const child of [...element.children, { start: element.contentEnd, end: element.contentEnd }]) {
+            if (markdown.slice(cursor, child.start).trim() !== "") {
+                report(cursor, "interaction-syntax", `Put text inside <${element.name}> in a child tag.`);
+                ok = false;
+                break;
+            }
+            cursor = child.end;
+        }
+    }
+    else if (element.children.length > 0) {
+        const [child] = element.children;
+        report(child.start, "interaction-unknown", `<${child.name}> isn't allowed in <${element.name}>. Use Markdown instead of HTML.`);
+        ok = false;
+    }
+    return ok;
+}
+function contentOf(markdown, element, content) {
+    const raw = markdown.slice(element.contentStart, element.contentEnd);
+    if (content === "plain")
+        return decodeEntities(raw).trim();
+    const lines = raw.replace(/^[ \t]*\n/, "").replace(/\n[ \t]*$/, "").split("\n");
+    const indent = Math.min(...lines.filter((line) => line.trim() !== "").map((line) => line.match(/^[ \t]*/)[0].length));
+    return lines
+        .map((line) => line.slice(Number.isFinite(indent) ? indent : 0))
+        .join("\n")
+        .trim();
+}
+/** Replaces fenced code, inline code, and HTML comments with spaces, keeping offsets and line breaks. */
+function maskCode(markdown) {
+    const blank = (text) => text.replace(/[^\n]/g, " ");
+    let fence;
+    return markdown
+        .split("\n")
+        .map((line) => {
+        const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+        if (fence) {
+            if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker)
+                fence = undefined;
+            return blank(line);
+        }
+        if (marker) {
+            fence = marker;
+            return blank(line);
+        }
+        return line.replace(/(`+).*?\1/g, blank);
+    })
+        .join("\n")
+        .replace(/<!--[\s\S]*?-->/g, blank);
+}
+function decodeEntities(text) {
+    const named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+    return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (entity, code) => {
+        if (code[0] === "#") {
+            const point = code[1]?.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+            return Number.isNaN(point) || point > 0x10ffff ? entity : String.fromCodePoint(point);
+        }
+        return named[code.toLowerCase()] ?? entity;
+    });
+}
+function lineIndex(text) {
+    const starts = [0];
+    for (let index = text.indexOf("\n"); index !== -1; index = text.indexOf("\n", index + 1))
+        starts.push(index + 1);
+    return (offset) => {
+        let low = 0;
+        let high = starts.length - 1;
+        while (low < high) {
+            const middle = (low + high + 1) >> 1;
+            if (starts[middle] <= offset)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+        return low + 1;
+    };
+}

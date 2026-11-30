@@ -1,0 +1,259 @@
+import { describe, expect, it } from "vitest";
+import { parseInteractions } from "./interactions.js";
+
+const parse = (markdown: string) => parseInteractions(markdown);
+const only = (markdown: string) => {
+  const { interactions, problems } = parse(markdown);
+  expect(problems).toEqual([]);
+  expect(interactions).toHaveLength(1);
+  return interactions[0]!.interaction;
+};
+const messages = (markdown: string) => parse(markdown).problems.map(({ line, rule, message }) => `${line} ${rule}: ${message}`);
+
+describe("parseInteractions", () => {
+  it("parses a leading question", () => {
+    expect(
+      only(`Intro.
+
+<course-question id="equipment">
+  <prompt>Which equipment detail would you like to check?</prompt>
+  <goal>If the pan differs, pause.</goal>
+</course-question>
+`),
+    ).toEqual({ type: "question", id: "equipment", prompt: "Which equipment detail would you like to check?", goal: "If the pan differs, pause." });
+  });
+
+  it("keeps Markdown children as dedented Markdown source", () => {
+    expect(
+      only(`<course-question>
+<prompt>
+
+Why does the cake have to **cool** first? Run \`ls\`.
+
+    indented code stays indented
+
+</prompt>
+<sample-answer>
+
+Frosting melts on a warm cake.
+
+</sample-answer>
+</course-question>
+`),
+    ).toEqual({
+      type: "question",
+      prompt: "Why does the cake have to **cool** first? Run `ls`.\n\n    indented code stays indented",
+      sampleAnswer: "Frosting melts on a warm cake.",
+    });
+  });
+
+  it("parses a multiple-choice quiz with feedback and required", () => {
+    expect(
+      only(`<course-quiz id="stop-mixing" required>
+  <prompt>When should you stop mixing?</prompt>
+  <choice id="no-dry-flour" correct feedback="A few lumps are fine.">When no dry flour remains</choice>
+  <choice id="smooth" feedback='Mixing "that long" can make it tough.'>When the batter is completely smooth</choice>
+  <choice id="one-minute">After one minute &amp; no more</choice>
+</course-quiz>
+`),
+    ).toEqual({
+      type: "quiz",
+      id: "stop-mixing",
+      required: true,
+      prompt: "When should you stop mixing?",
+      choices: [
+        { id: "no-dry-flour", label: "When no dry flour remains", correct: true, feedback: "A few lumps are fine." },
+        { id: "smooth", label: "When the batter is completely smooth", correct: false, feedback: 'Mixing "that long" can make it tough.' },
+        { id: "one-minute", label: "After one minute & no more", correct: false },
+      ],
+    });
+  });
+
+  it("parses a short-answer quiz with a rubric", () => {
+    expect(
+      only(`<course-quiz id="check-again">
+<prompt>
+
+How many more minutes?
+
+</prompt>
+<answer>3 to 5 minutes.</answer>
+<rubric>
+  <criterion>Accept any number from 3 to 5.</criterion>
+  <criterion>10 means they're following the timer.</criterion>
+</rubric>
+</course-quiz>
+`),
+    ).toEqual({
+      type: "quiz",
+      id: "check-again",
+      required: false,
+      prompt: "How many more minutes?",
+      choices: [],
+      answer: "3 to 5 minutes.",
+      rubric: ["Accept any number from 3 to 5.", "10 means they're following the timer."],
+    });
+  });
+
+  it("parses matching, teach-back, and verbatim", () => {
+    expect(
+      only(`<course-matching id="which-bowl">
+  <prompt>Which bowl?</prompt>
+  <target id="dry">The dry bowl</target>
+  <target id="wet">The wet bowl</target>
+  <item match="dry">Flour</item>
+  <item match="wet">Eggs</item>
+  <item match="wet">Milk</item>
+  <explanation>Wet and dry mix separately.</explanation>
+</course-matching>
+`),
+    ).toMatchObject({ type: "matching", targets: [{ id: "dry" }, { id: "wet" }], items: [{ match: "dry" }, { match: "wet" }, { match: "wet" }] });
+
+    expect(
+      only(`<course-teach-back id="bake-again">
+  <prompt>How would you tell a friend?</prompt>
+  <rubric>
+    <criterion>Stop folding when no dry flour remains.</criterion>
+  </rubric>
+</course-teach-back>
+`),
+    ).toEqual({ type: "teach-back", id: "bake-again", prompt: "How would you tell a friend?", rubric: ["Stop folding when no dry flour remains."] });
+
+    expect(only("<course-verbatim>\n\nThis cake contains **wheat**.\n\n</course-verbatim>\n")).toEqual({
+      type: "verbatim",
+      content: "This cake contains **wheat**.",
+    });
+  });
+
+  it("returns lines and offsets for each block", () => {
+    const markdown = "# Title\n\n<course-verbatim>\n\nSay this.\n\n</course-verbatim>\n\nAfter.\n";
+    const [block] = parse(markdown).interactions;
+    expect(block).toMatchObject({ line: 3 });
+    expect(markdown.slice(block!.start, block!.end)).toBe("<course-verbatim>\n\nSay this.\n\n</course-verbatim>");
+  });
+
+  it("ignores tags in code fences, inline code, and comments, and other HTML", () => {
+    expect(
+      parse(`\`\`\`html
+<course-quiz id="example">
+\`\`\`
+
+Write \`<course-quiz>\` to add a quiz. <!-- <course-nope> -->
+
+<video controls src="x.mp4"></video>
+`),
+    ).toEqual({ interactions: [], problems: [] });
+  });
+});
+
+describe("parseInteractions problems", () => {
+  it("reports unknown tags, children, and attributes", () => {
+    expect(messages('<course-poll id="x">\n</course-poll>\n')).toEqual([
+      "1 interaction-unknown: Unknown tag <course-poll>. Use <course-question>, <course-quiz>, <course-matching>, <course-teach-back>, <course-verbatim>.",
+    ]);
+    expect(messages('<course-quiz id="x" mode="practice">\n  <prompt>Q?</prompt>\n  <hint>H</hint>\n  <answer>A</answer>\n</course-quiz>\n')).toEqual([
+      "1 interaction-unknown: <course-quiz> doesn't take mode.",
+      "3 interaction-unknown: <hint> isn't allowed in <course-quiz>.",
+    ]);
+    expect(messages("<course-verbatim>\n\nSay <b>this</b>.\n\n</course-verbatim>\n")).toEqual([
+      "3 interaction-unknown: <b> isn't allowed in <course-verbatim>. Use Markdown instead of HTML.",
+    ]);
+  });
+
+  it("checks boolean attributes and required ones", () => {
+    expect(
+      messages('<course-quiz required="true">\n  <prompt>Q?</prompt>\n  <choice id="a" correct="yes">A</choice>\n  <choice>B</choice>\n</course-quiz>\n'),
+    ).toEqual([
+      "1 interaction-syntax: Write required on its own, without a value.",
+      "1 interaction-invalid: <course-quiz> needs an id.",
+      "3 interaction-syntax: Write correct on its own, without a value.",
+      "4 interaction-invalid: <choice> needs an id.",
+    ]);
+  });
+
+  it("checks quiz rules", () => {
+    const quiz = (body: string) => messages(`<course-quiz id="q">\n  <prompt>Q?</prompt>\n${body}</course-quiz>\n`);
+    expect(quiz('  <choice id="a">A</choice>\n  <choice id="b">B</choice>\n')).toEqual(["3 interaction-invalid: <choice>: Mark exactly one <choice> correct."]);
+    expect(quiz('  <choice id="a" correct>A</choice>\n')).toEqual(["3 interaction-invalid: <choice>: Add at least 2 choices."]);
+    expect(quiz("")).toEqual(["1 interaction-invalid: <course-quiz>: Add 2 to 8 <choice>s, or an <answer> for a short-answer quiz."]);
+    expect(quiz('  <choice id="a" correct>A</choice>\n  <choice id="a">B</choice>\n  <answer>A</answer>\n')).toEqual([
+      "3 interaction-invalid: <choice>: Give every <choice> a different id.",
+      "5 interaction-invalid: <answer>: Use either <choice>s or an <answer>, not both.",
+    ]);
+    expect(quiz('  <choice id="a" correct>A</choice>\n  <choice id="b">B</choice>\n  <rubric><criterion>x</criterion></rubric>\n')).toEqual([
+      "5 interaction-invalid: <criterion>: A <rubric> is only allowed in a short-answer quiz, with an <answer>.",
+    ]);
+  });
+
+  it("checks matching references", () => {
+    expect(
+      messages(
+        '<course-matching id="m">\n  <prompt>Match.</prompt>\n  <target id="a">A</target>\n  <target id="b">B</target>\n  <item match="a">1</item>\n  <item match="c">2</item>\n</course-matching>\n',
+      ),
+    ).toEqual([
+      "4 interaction-invalid: <target>: No <item> matches the \"b\" target.",
+      '6 interaction-invalid: <item>: match="c" doesn\'t name a <target>.',
+    ]);
+  });
+
+  it("checks required and single children", () => {
+    expect(messages('<course-teach-back id="t">\n  <prompt>A</prompt>\n  <prompt>B</prompt>\n</course-teach-back>\n')).toEqual([
+      "1 interaction-invalid: <course-teach-back> can only have one <prompt>.",
+      "1 interaction-invalid: <course-teach-back> needs a <rubric>.",
+    ]);
+  });
+
+  it("checks plain text and limits", () => {
+    const quiz = (choice: string) =>
+      messages(`<course-quiz id="q">\n  <prompt>Q?</prompt>\n  <choice id="a" correct>${choice}</choice>\n  <choice id="b">B</choice>\n</course-quiz>\n`);
+    expect(quiz("Use `npm`")).toEqual(["3 interaction-invalid: <choice>: Use plain text here, not Markdown."]);
+    expect(quiz("Two\nlines")).toEqual(["3 interaction-invalid: <choice>: Keep it on one line."]);
+    expect(quiz("x".repeat(513))).toEqual(["3 interaction-invalid: <choice>: Keep it to 512 characters or fewer."]);
+    expect(messages(`<course-question>\n  <prompt>${"x".repeat(1025)}</prompt>\n</course-question>\n`)).toEqual([
+      "2 interaction-invalid: <prompt>: Keep it to 1,024 characters or fewer.",
+    ]);
+  });
+
+  it("checks IDs are valid and unique", () => {
+    const quiz = (id: string) => `<course-quiz id="${id}">\n  <prompt>Q?</prompt>\n  <answer>A</answer>\n</course-quiz>\n`;
+    expect(messages(quiz("Bad_ID"))).toEqual(["1 interaction-invalid: <course-quiz>: Use only lowercase letters, numbers, and single hyphens."]);
+    expect(messages(`${quiz("same")}\n${quiz("same")}`)).toEqual(['6 duplicate-interaction-id: The id "same" is already used on line 1.']);
+  });
+
+  it("reports nesting, unclosed, unmatched, and malformed tags", () => {
+    expect(messages('<course-quiz id="a">\n  <prompt>Q</prompt>\n  <answer>A</answer>\n\n<course-question>\n')).toEqual([
+      "1 interaction-syntax: <course-quiz> is never closed.",
+      "5 interaction-syntax: <course-question> can't go inside <course-quiz>. Close it first.",
+    ]);
+    expect(messages("</course-quiz>\n")).toEqual(["1 interaction-syntax: </course-quiz> has no opening tag."]);
+    expect(messages('<course-quiz id="a>\n')).toEqual(["1 interaction-syntax: This tag isn't well formed. Check its quotes and closing >."]);
+    expect(messages("<course-verbatim/>\n")).toEqual(["1 interaction-syntax: Close <course-verbatim> with </course-verbatim> instead of />."]);
+    expect(messages("<course-question>\n  Stray\n  <prompt>Q</prompt>\n</course-question>\n")).toEqual([
+      "1 interaction-syntax: Put text inside <course-question> in a child tag.",
+    ]);
+  });
+
+  it("requires blocks on their own lines with blank lines around them", () => {
+    const question = "<course-question>\n  <prompt>Q?</prompt>\n</course-question>";
+    expect(messages(`Text right before.\n${question}\n`)).toEqual(["2 interaction-syntax: Add a blank line before <course-question>."]);
+    expect(messages(`Inline ${question}\n`)).toEqual(["1 interaction-syntax: Put <course-question> on a line of its own."]);
+    expect(messages(`${question} after\n`)).toEqual(["3 interaction-syntax: Put </course-question> on a line of its own."]);
+    expect(messages("<course-verbatim>\n\nSay this.\n\n</course-verbatim>\nRight after.\n")).toEqual([
+      "5 interaction-syntax: Add a blank line after </course-verbatim>.",
+    ]);
+    expect(messages("<course-verbatim>\nSay this.\n</course-verbatim>\n")).toEqual([
+      "1 interaction-syntax: Add a blank line after <course-verbatim> and before </course-verbatim>.",
+    ]);
+  });
+
+  it("requires a question to end its section", () => {
+    const question = "<course-question>\n  <prompt>Q?</prompt>\n</course-question>\n";
+    expect(messages(`${question}\n---\n\n## Next\n\n${question}`)).toEqual([]);
+    expect(messages(`${question}\nMore text.\n\n---\n`)).toEqual([
+      "1 interaction-placement: A <course-question> must be the last thing in its section, before a --- or the end of the exercise.",
+    ]);
+    expect(messages(`${question}\n${question}`)).toEqual([
+      "1 interaction-placement: A <course-question> must be the last thing in its section, before a --- or the end of the exercise.",
+    ]);
+  });
+});

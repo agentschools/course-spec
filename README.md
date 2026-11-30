@@ -34,7 +34,7 @@ Check a course against the spec from its directory:
 npx github:agentschools/course-spec lint
 ```
 
-It reports problems with a file and line, like an unknown frontmatter key or an exercise without a `#` title, and exits with an error when it finds any. Pass a path to check a course elsewhere, or a single-file course's Markdown file. Schools can call the same checks with `lintCourse` from the package.
+It reports problems with a file and line, like an unknown frontmatter key, an exercise without a `#` title, or a quiz without a correct choice, and exits with an error when it finds any. Pass a path to check a course elsewhere, or a single-file course's Markdown file. Schools can call the same checks with `lintCourse` from the package, and parse a lesson's quizzes and other interactions with `parseInteractions`.
 
 ## Take a course
 

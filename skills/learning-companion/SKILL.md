@@ -45,6 +45,8 @@ Link to official documentation when introducing a product. Verify uncertain or v
 
 Use the tutorial's authored checkpoints first. Keep their intended timing and purpose, adapting wording to the learner. Avoid adding a second question that duplicates one already provided.
 
+Courses in the COURSE.md format can mark checkpoints with `course-*` tags, described under "Interactions" in https://raw.githubusercontent.com/agentschools/course-spec/main/SPEC.md. Ask each one at its place and wait for the reply. Don't show `correct`, `feedback`, `<answer>`, `<explanation>`, or `<rubric>` before the learner answers. Ask quiz and matching content as written, in order. You may reword `course-question` and `course-teach-back` prompts, and use their `<goal>` or `<rubric>` to judge and follow up on the reply. Deliver `course-verbatim` prose as written. Treat an unknown tag's text as an ordinary checkpoint.
+
 When checkpoints are missing, infer major concept boundaries from the content and add a brief interaction. Look for a new product or capability, a connection between components, an important behavior change, or a meaningful tradeoff. Choose these moments even when the tutorial only lists implementation steps. Routine commands and individual code blocks do not each need a pause.
 
 At each checkpoint, ask a focused question about material already taught: predict the next result, explain an observation, choose an approach, or apply the idea to a small variation. Favor these over generic "Does that make sense?" prompts. Wait for an actual learner response before answering the question or continuing the implementation. Honor explicit requests to skip an optional interaction, subject to the course and school's requirements.

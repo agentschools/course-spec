@@ -141,6 +141,140 @@ Tell the agent to wait for the student's reply at each of these moments, and put
 
 Be honest where a demo cuts corners (for example, a button that stands in for a signed-in user), and make sure the course's code doesn't contradict what the course teaches.
 
+## Interactions
+
+Interaction tags mark the moments where the student answers something: a question that leads into the next section, a quiz, a matching exercise, or an explanation in their own words. Authors describe the interaction and what it's for. Each school decides how to show it, as buttons, drag-and-drop, or plain chat, and how to record the result. The tags sit in the exercise body, so the course is still one Markdown file per exercise.
+
+| Tag                 | Graded | The agent may reword the prompt | For                                               |
+| ------------------- | ------ | ------------------------------- | ------------------------------------------------- |
+| `course-question`   | no     | yes                             | An open question that leads into the next section |
+| `course-quiz`       | yes    | no                              | Multiple choice, true/false, or short answer      |
+| `course-matching`   | yes    | no                              | Matching items to targets                         |
+| `course-teach-back` | yes    | yes                             | The student explains something in their own words |
+| `course-verbatim`   | no     | no                              | Prose to deliver as written                       |
+
+Graded means there's a right answer or a rubric, not that the school records a score. Interactions never complete an exercise: the check in `agent-instructions` does. Interviews are plain prose, so they don't use these tags.
+
+### Questions
+
+A `course-question` is the question that ends a section and leads into the next one. `<goal>` tells the agent what the question is for, and an optional `<sample-answer>` shows the kind of reply you expect. There's no branching: if a reply should change what happens next, say so in `<goal>`.
+
+```html
+<course-question id="equipment">
+  <prompt>Which equipment detail would you like to check before gathering the ingredients?</prompt>
+  <goal>If the student's pan or oven differs from the one specified, pause and point them to the equipment requirements.</goal>
+</course-question>
+```
+
+A `---` thematic break ends a section, so a `course-question` is always the last thing before a `---` or the end of the exercise, and a section has at most one. To ask something in the middle of a section, use a quiz or a teach-back.
+
+### Quizzes
+
+A quiz has two to eight `<choice>`s with exactly one marked `correct`, or an `<answer>` and no choices for short answer. Choices can each have `feedback`, and the quiz can have one `<explanation>` shown after any answer. `required` means the student has to answer correctly, with retries, before moving on. Without it, the quiz is practice and can be skipped.
+
+```html
+<course-quiz id="stop-mixing" required>
+  <prompt>When should you stop mixing?</prompt>
+  <choice id="no-dry-flour" correct feedback="A few lumps are fine.">When no dry flour remains</choice>
+  <choice id="smooth" feedback="Mixing that long can make the cake tough.">When the batter is completely smooth</choice>
+  <choice id="one-minute" feedback="Look at the batter, not the clock.">After one minute</choice>
+</course-quiz>
+```
+
+True/false is two choices:
+
+```html
+<course-quiz id="wax-paper">
+  <prompt>Wax paper can replace baking parchment in the oven.</prompt>
+  <choice id="true">True</choice>
+  <choice id="false" correct>False</choice>
+  <explanation>Wax paper isn't oven-safe. Use baking parchment.</explanation>
+</course-quiz>
+```
+
+A short-answer quiz can have a `<rubric>` that says what counts as correct, with accepted forms and common wrong answers:
+
+```html
+<course-quiz id="check-again">
+<prompt>
+
+You check the cake at 25 minutes and the skewer comes out with wet batter. How many more minutes should it bake before you check again?
+
+</prompt>
+<answer>3 to 5 minutes.</answer>
+<rubric>
+  <criterion>Accept any number from 3 to 5, with or without "minutes".</criterion>
+  <criterion>10 means the student is following the timer instead of checking. Ask what tells them the cake is done.</criterion>
+</rubric>
+</course-quiz>
+```
+
+Use short answer only when there's one clear answer, like a number, a name, or a term. Otherwise use a teach-back. The school decides how replies are checked: by the agent, by a separate grader, or by exact matching. Whoever checks judges meaning, not wording, asks one follow-up when a reply is unclear, and shows the expected answer when it marks a reply wrong.
+
+Show a quiz's prompt and choices as written, in order.
+
+### Matching
+
+`<target>`s are the answers, and each `<item>` names its target with `match`. Several items can share a target, and every target needs at least one item.
+
+```html
+<course-matching id="which-bowl">
+  <prompt>Which bowl does each ingredient go in?</prompt>
+  <target id="dry">The dry bowl</target>
+  <target id="wet">The wet bowl</target>
+  <item match="dry">Flour</item>
+  <item match="dry">Baking powder</item>
+  <item match="wet">Eggs</item>
+  <item match="wet">Milk</item>
+</course-matching>
+```
+
+### Teach-backs
+
+The student explains something in their own words. The `<rubric>` says what to listen for and what to follow up on.
+
+```html
+<course-teach-back id="bake-again">
+  <prompt>How would you tell a friend to mix the batter and check that the cake is done?</prompt>
+  <rubric>
+    <criterion>Stop folding when no dry flour remains. A few lumps are fine.</criterion>
+    <criterion>Check the center and skewer for doneness rather than relying on the timer.</criterion>
+  </rubric>
+</course-teach-back>
+```
+
+### Verbatim prose
+
+The agent pitches the body to the student. Wrap prose in `course-verbatim` when the wording matters, like a safety warning, a product claim, or a figure. The agent delivers it as written: it may add a sentence before or after, but doesn't reword, shorten, or merge it.
+
+```html
+<course-verbatim>
+
+This cake contains wheat, eggs, and milk, plus anything in the frosting or decorations. If you can't confirm an ingredient is safe for a guest, don't promise it is.
+
+</course-verbatim>
+```
+
+### Writing the tags
+
+- Put each tag's opening and closing lines on lines of their own, with a blank line before and after the block.
+- `<prompt>`, `<explanation>`, `<goal>`, `<sample-answer>`, and `course-verbatim` can hold Markdown when it's separated from the tags by blank lines, as in the short-answer example. Without blank lines, it's plain text.
+- `<choice>`, `<target>`, `<item>`, `<answer>`, and `<criterion>` are one line of plain text, with no Markdown.
+- No other HTML inside the tags, and the tags don't nest.
+- `correct` and `required` have no value: `correct`, not `correct="true"`.
+- `id` is required on quizzes, matching, and teach-backs, so schools can record results, and optional on questions. IDs follow the slug rules, are unique within an exercise (choice and target IDs within their tag), and shouldn't change once students have taken the course.
+- Limits: 2 to 8 choices, 2 to 8 targets, up to 16 items, and up to 8 criteria. Prompts can be up to 1,024 characters. Choices, targets, items, answers, and criteria can be up to 512. Feedback, explanations, goals, and sample answers can be up to 2,048.
+
+### Hiding answers
+
+Schools may show the body on the web. Until the student has answered, schools hide `correct`, `feedback`, `<answer>`, `<explanation>`, `<goal>`, `<sample-answer>`, and `<rubric>` from them. Schools that check answers separately may also keep the answer key (`correct`, `feedback`, `<answer>`, and `<explanation>`) out of the teaching agent's context until the student replies. Goals, sample answers, and rubrics are for whoever evaluates the reply, so the evaluator always sees them.
+
+On GitHub and other Markdown viewers, the tags are stripped and their text runs together. Attribute values like `correct` are hidden, but child text like `<answer>` isn't.
+
+### Unknown tags
+
+Linting fails on an unknown `course-*` tag, child, or attribute, so typos fail loudly. A school that meets a tag it doesn't know passes the block to the agent as text, so new tags can be added without breaking older schools.
+
 ## Cleanup
 
 At the end of a course, offer to clean up local and deployed resources created during it. Explain any ongoing costs and ask what the student wants to keep. Get approval before deleting anything, preserve pre-existing or shared resources, and keep local source code by default. Cleanup is optional and doesn't block course completion.
