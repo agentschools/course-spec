@@ -2,20 +2,25 @@ import { componentSchema } from "./schemas.js";
 export function parseComponents(markdown) {
     const problems = [];
     const components = [];
+    const fallbacks = [];
     const lineAt = lineIndex(markdown);
     const report = (offset, rule, message) => problems.push({ line: lineAt(offset), rule, message });
     const ids = new Map();
     for (const root of findRoots(markdown, report)) {
         checkPlacement(markdown, root, report);
+        const fallback = () => fallbacks.push({ tag: root.name, line: lineAt(root.start), start: root.start, end: root.end });
         const built = build(markdown, root, report);
-        if (built === undefined)
+        if (built === undefined) {
+            fallback();
             continue;
+        }
         const result = componentSchema.safeParse(built.data);
         if (!result.success) {
             for (const issue of result.error.issues) {
                 const { offset, tag } = built.locate(issue.path);
                 report(offset, "component-invalid", `<${tag}>: ${issue.message}`);
             }
+            fallback();
             continue;
         }
         const component = result.data;
@@ -30,7 +35,7 @@ export function parseComponents(markdown) {
         }
         components.push({ component, line: lineAt(root.start), start: root.start, end: root.end });
     }
-    return { components, problems: problems.sort((a, b) => a.line - b.line) };
+    return { components, fallbacks, problems: problems.sort((a, b) => a.line - b.line) };
 }
 const one = { min: 1, max: 1 };
 const optional = { min: 0, max: 1 };
@@ -180,7 +185,6 @@ function build(markdown, root, report) {
         const childSpec = spec.children?.[child.name] ? children[child.name] : undefined;
         if (childSpec === undefined) {
             report(child.start, "component-unknown", `<${child.name}> isn't allowed in <${root.name}>.`);
-            ok = false;
             continue;
         }
         ok = checkElement(markdown, child, childSpec, report) && ok;
@@ -188,7 +192,6 @@ function build(markdown, root, report) {
             const grandchildSpec = childSpec.children?.[grandchild.name] ? children[grandchild.name] : undefined;
             if (grandchildSpec === undefined) {
                 report(grandchild.start, "component-unknown", `<${grandchild.name}> isn't allowed in <${child.name}>.`);
-                ok = false;
             }
             else {
                 ok = checkElement(markdown, grandchild, grandchildSpec, report) && ok;
@@ -270,14 +273,13 @@ function build(markdown, root, report) {
     };
     return { data, locate };
 }
-/** Checks attributes, child counts, and stray text. Returns false when the element can't be built. */
+/** Checks attributes, child counts, and stray text. Returns false when the element can't be built; unknown attributes are only reported. */
 function checkElement(markdown, element, spec, report) {
     let ok = true;
     for (const [attribute, value] of element.attributes) {
         const kind = spec.attributes[attribute];
         if (kind === undefined) {
             report(element.start, "component-unknown", `<${element.name}> doesn't take ${attribute}.`);
-            ok = false;
         }
         else if (kind === "boolean" && value !== true) {
             report(element.start, "component-syntax", `Write ${attribute} on its own, without a value.`);
@@ -318,7 +320,7 @@ function checkElement(markdown, element, spec, report) {
     }
     else if (element.children.length > 0) {
         const [child] = element.children;
-        report(child.start, "component-unknown", `<${child.name}> isn't allowed in <${element.name}>. Use Markdown instead of HTML.`);
+        report(child.start, "component-syntax", `<${child.name}> isn't allowed in <${element.name}>. Use Markdown instead of HTML.`);
         ok = false;
     }
     return ok;

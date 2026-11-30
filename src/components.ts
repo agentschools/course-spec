@@ -7,6 +7,12 @@ import type { Component } from "./schemas.js";
  * and offsets are into the string you passed, so a school can replace each
  * block when it renders the exercise. A Markdown parser alone isn't enough here:
  * blank lines inside a tag split it across several HTML blocks.
+ *
+ * Problems are for linting. Parsing is forgiving, so components can gain
+ * attributes and children without breaking older schools: unknown ones are
+ * reported and ignored. Blocks that still can't be used, an unknown tag or a
+ * component with errors, come back as fallbacks, whose text a school passes to
+ * the agent.
  */
 
 export interface ParsedComponent {
@@ -14,6 +20,14 @@ export interface ParsedComponent {
   /** Line of the opening tag. */
   line: number;
   /** Offsets of the whole block, from `<course-…>` through its closing tag. */
+  start: number;
+  end: number;
+}
+
+/** A `course-*` block that isn't a usable component: an unknown tag, or a component with errors. */
+export interface FallbackBlock {
+  tag: string;
+  line: number;
   start: number;
   end: number;
 }
@@ -31,17 +45,26 @@ export interface ComponentProblem {
   message: string;
 }
 
-export function parseComponents(markdown: string): { components: ParsedComponent[]; problems: ComponentProblem[] } {
+export function parseComponents(markdown: string): {
+  components: ParsedComponent[];
+  fallbacks: FallbackBlock[];
+  problems: ComponentProblem[];
+} {
   const problems: ComponentProblem[] = [];
   const components: ParsedComponent[] = [];
+  const fallbacks: FallbackBlock[] = [];
   const lineAt = lineIndex(markdown);
   const report = (offset: number, rule: ComponentRule, message: string) => problems.push({ line: lineAt(offset), rule, message });
 
   const ids = new Map<string, number>();
   for (const root of findRoots(markdown, report)) {
     checkPlacement(markdown, root, report);
+    const fallback = () => fallbacks.push({ tag: root.name, line: lineAt(root.start), start: root.start, end: root.end });
     const built = build(markdown, root, report);
-    if (built === undefined) continue;
+    if (built === undefined) {
+      fallback();
+      continue;
+    }
 
     const result = componentSchema.safeParse(built.data);
     if (!result.success) {
@@ -49,6 +72,7 @@ export function parseComponents(markdown: string): { components: ParsedComponent
         const { offset, tag } = built.locate(issue.path);
         report(offset, "component-invalid", `<${tag}>: ${issue.message}`);
       }
+      fallback();
       continue;
     }
 
@@ -64,7 +88,7 @@ export function parseComponents(markdown: string): { components: ParsedComponent
     components.push({ component, line: lineAt(root.start), start: root.start, end: root.end });
   }
 
-  return { components, problems: problems.sort((a, b) => a.line - b.line) };
+  return { components, fallbacks, problems: problems.sort((a, b) => a.line - b.line) };
 }
 
 type Report = (offset: number, rule: ComponentRule, message: string) => void;
@@ -254,7 +278,6 @@ function build(
     const childSpec = spec.children?.[child.name] ? children[child.name] : undefined;
     if (childSpec === undefined) {
       report(child.start, "component-unknown", `<${child.name}> isn't allowed in <${root.name}>.`);
-      ok = false;
       continue;
     }
     ok = checkElement(markdown, child, childSpec, report) && ok;
@@ -262,7 +285,6 @@ function build(
       const grandchildSpec = childSpec.children?.[grandchild.name] ? children[grandchild.name] : undefined;
       if (grandchildSpec === undefined) {
         report(grandchild.start, "component-unknown", `<${grandchild.name}> isn't allowed in <${child.name}>.`);
-        ok = false;
       } else {
         ok = checkElement(markdown, grandchild, grandchildSpec, report) && ok;
       }
@@ -344,14 +366,13 @@ function build(
   return { data, locate };
 }
 
-/** Checks attributes, child counts, and stray text. Returns false when the element can't be built. */
+/** Checks attributes, child counts, and stray text. Returns false when the element can't be built; unknown attributes are only reported. */
 function checkElement(markdown: string, element: Element, spec: TagSpec, report: Report): boolean {
   let ok = true;
   for (const [attribute, value] of element.attributes) {
     const kind = spec.attributes[attribute];
     if (kind === undefined) {
       report(element.start, "component-unknown", `<${element.name}> doesn't take ${attribute}.`);
-      ok = false;
     } else if (kind === "boolean" && value !== true) {
       report(element.start, "component-syntax", `Write ${attribute} on its own, without a value.`);
       ok = false;
@@ -389,7 +410,7 @@ function checkElement(markdown: string, element: Element, spec: TagSpec, report:
     }
   } else if (element.children.length > 0) {
     const [child] = element.children;
-    report(child!.start, "component-unknown", `<${child!.name}> isn't allowed in <${element.name}>. Use Markdown instead of HTML.`);
+    report(child!.start, "component-syntax", `<${child!.name}> isn't allowed in <${element.name}>. Use Markdown instead of HTML.`);
     ok = false;
   }
   return ok;

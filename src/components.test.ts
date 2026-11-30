@@ -142,7 +142,42 @@ Write \`<course-quiz>\` to add a quiz. <!-- <course-nope> -->
 
 <video controls src="x.mp4"></video>
 `),
-    ).toEqual({ components: [], problems: [] });
+    ).toEqual({ components: [], fallbacks: [], problems: [] });
+  });
+});
+
+describe("parseComponents forward compatibility", () => {
+  it("ignores unknown attributes and children, but still reports them", () => {
+    const { components, fallbacks, problems } = parse(
+      '<course-quiz id="q" shuffle>\n  <prompt>Q?</prompt>\n  <hint>Think about texture.</hint>\n  <choice id="a" correct weight="2">A</choice>\n  <choice id="b">B</choice>\n</course-quiz>\n',
+    );
+    expect(components.map(({ component }) => component)).toEqual([
+      {
+        type: "quiz",
+        id: "q",
+        required: false,
+        prompt: "Q?",
+        choices: [
+          { id: "a", label: "A", correct: true },
+          { id: "b", label: "B", correct: false },
+        ],
+      },
+    ]);
+    expect(fallbacks).toEqual([]);
+    expect(problems.map(({ line, rule }) => `${line} ${rule}`)).toEqual(["1 component-unknown", "3 component-unknown", "4 component-unknown"]);
+  });
+
+  it("returns unknown tags and components with errors as fallbacks, with offsets", () => {
+    const poll = '<course-poll id="p">\n  <prompt>Pick one.</prompt>\n</course-poll>';
+    const broken = '<course-quiz id="q">\n  <prompt>Q?</prompt>\n</course-quiz>';
+    const markdown = `Intro.\n\n${poll}\n\n${broken}\n`;
+    const { components, fallbacks } = parse(markdown);
+    expect(components).toEqual([]);
+    expect(fallbacks.map(({ tag, line }) => ({ tag, line }))).toEqual([
+      { tag: "course-poll", line: 3 },
+      { tag: "course-quiz", line: 7 },
+    ]);
+    expect(fallbacks.map(({ start, end }) => markdown.slice(start, end))).toEqual([poll, broken]);
   });
 });
 
@@ -156,7 +191,7 @@ describe("parseComponents problems", () => {
       "3 component-unknown: <hint> isn't allowed in <course-quiz>.",
     ]);
     expect(messages("<course-verbatim>\n\nSay <b>this</b>.\n\n</course-verbatim>\n")).toEqual([
-      "3 component-unknown: <b> isn't allowed in <course-verbatim>. Use Markdown instead of HTML.",
+      "3 component-syntax: <b> isn't allowed in <course-verbatim>. Use Markdown instead of HTML.",
     ]);
   });
 

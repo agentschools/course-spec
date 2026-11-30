@@ -273,7 +273,9 @@ On GitHub and other Markdown viewers, the tags are stripped and their text runs 
 
 ### Unknown tags
 
-Linting fails on an unknown `course-*` tag, child, or attribute, so typos fail loudly. A school that meets a tag it doesn't know passes the block to the agent as text, so new tags can be added without breaking older schools.
+Linting fails on an unknown `course-*` tag, child, or attribute, so typos fail loudly. Schools are forgiving instead, so components can grow without breaking older schools. A school ignores attributes and children it doesn't know, and passes a tag it doesn't know, or a component with errors, to the agent as text.
+
+Because older schools ignore what they don't know, new attributes and children should be optional additions. A change that would mean something different to an older school, like allowing two correct choices, needs a new attribute or a new component instead.
 
 ## Cleanup
 
