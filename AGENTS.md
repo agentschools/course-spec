@@ -34,7 +34,16 @@ Git installs (`github:agentschools/course-spec#<commit sha>`) still work because
 - `script/test`: typecheck (`tsc --noEmit`), check that `dist/` matches a fresh build, then `vitest run`. No code linter is configured.
 - `npm run build`: rebuild `dist/`. Run it and commit the result whenever `src/` changes.
 - `.github/workflows/ci.yml` runs `script/test` on pushes to `main` and on pull requests.
-- `.github/workflows/publish.yml` publishes to npm as `@agentschools/course-spec` when a GitHub release is published. It uses npm trusted publishing (OIDC, no token) and fails unless the tag is `v` plus the `package.json` version. To release: bump `version` in `package.json` on a branch, merge it, then `gh release create v<version> --generate-notes`.
+- `.github/workflows/semantic-pull-request.yml` checks that pull request titles have a Conventional Commit prefix.
+
+## Releases
+
+Every merge to `main` that calls for a release publishes one, with no manual steps. `.github/workflows/publish.yml` runs `script/test` and then [semantic-release](https://github.com/semantic-release/semantic-release), which reads the commits since the last `v*` tag and picks the version: `feat:` is minor, `fix:` is patch, and `feat!:` (or a `BREAKING CHANGE:` footer) is major. `docs:`, `chore:`, `ci:`, `test:`, and `refactor:` don't release. It publishes to npm as `@agentschools/course-spec` with trusted publishing (OIDC, no token), then pushes the tag and creates a GitHub release with generated notes.
+
+- Pull requests are squash merged with their title as the commit message, so the title decides the release. Pick the prefix by what changes for schools and authors.
+- Never bump `version` in `package.json` by hand. It stays `0.0.0-development` in git; semantic-release sets the real version in the published package. The latest version is the newest `v*` tag or `npm view @agentschools/course-spec version`.
+- npm trusts `publish.yml` by filename (configured on npmjs.com under the package's settings). Renaming it, moving the publish step into a reusable workflow, or adding a GitHub environment breaks publishing until the trusted publisher is updated.
+- Don't set `registry-url` in `publish.yml`'s `setup-node` step: the `.npmrc` it writes conflicts with semantic-release's npm auth.
 
 ## Style
 
@@ -42,4 +51,4 @@ Sentence case for headings. No em dashes. Plain, short prose, matching `SPEC.md`
 
 ## Keep this file current
 
-Update this file whenever you add a file or directory, change the format, or change how schools consume this repo.
+Update this file whenever you add a file or directory, change the format, change how schools consume this repo, or change how releases work.

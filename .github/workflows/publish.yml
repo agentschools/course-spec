@@ -1,38 +1,53 @@
 name: Publish
 
-# Publishes to npm with trusted publishing (OIDC) when a GitHub release is
-# published. The release tag must be v<version in package.json>.
+# Runs semantic-release on every push to main. It reads the Conventional
+# Commit titles since the last tag, and when one calls for a release (feat:,
+# fix:, or a breaking change), it publishes to npm with trusted publishing
+# (OIDC), then pushes a v<version> tag and creates a GitHub release. npm trusts
+# this file by name, so don't rename it without updating the trusted publisher
+# on npmjs.com.
 on:
-  release:
-    types: [published]
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
-  id-token: write
+
+# One release at a time, in push order.
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write # push the tag and create the GitHub release
+      issues: write # comment on released issues
+      pull-requests: write # comment on released pull requests
+      id-token: write # trusted publishing to npm
 
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 1
+          # semantic-release reads every commit and tag since the last release.
+          fetch-depth: 0
 
+      # No registry-url: semantic-release configures npm itself, and the
+      # .npmrc that registry-url writes conflicts with it.
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
+          node-version: 26
           package-manager-cache: false
-
-      - name: Check that the tag matches package.json
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
 
       - run: npm ci --no-audit --no-fund
 
+      - run: npm audit signatures
+
       - run: script/test
 
-      - run: npm publish
+      - run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
