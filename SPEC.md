@@ -2,7 +2,7 @@
 
 A course is a short series of exercises that a student's AI coding agent teaches them, one conversation at a time. It's plain Markdown, hosted wherever you like. Students start it by giving their agent its URL, for example "take the course at https://github.com/you/durable-objects-course".
 
-This document is for course authors and for schools: the apps that track students' progress through courses. Schools can add their own rules on top, like a default interview or an API for reporting progress, but a course that follows this format should work in any of them. Schools can validate frontmatter with the [JSON Schemas](https://github.com/agentschools/course-spec/tree/main/schemas) in this repo, and anyone can check a whole course with `npx @agentschools/course-spec lint`.
+This document is for course authors and for schools: the apps that track students' progress through courses. Schools can add their own rules on top, like a default interview or an API for reporting progress, but a course that follows this format should work in any of them. Schools can validate frontmatter with the [JSON Schemas](https://github.com/agentschools/course-spec/tree/main/schemas) in this repo, and anyone can check a whole course with `npx @agentschools/course-spec@latest lint`.
 
 ## Where to host it
 
@@ -32,7 +32,7 @@ acme-courses/
 - Set each course's `metadata.url`, for example to its directory's page: `https://github.com/acme/acme-courses/tree/main/courses/kv`. Otherwise its URL depends on how the student found it.
 - Students can give their agent a course's directory URL or the repo's URL. From a directory URL, the agent clones the repo and opens that directory: the path after `/tree/<branch>/` on GitHub, or `/-/tree/<branch>/` on GitLab. If the branch name might contain slashes, match it against the repo's branches (`git ls-remote --heads <repo>`). From a repo URL with no `COURSE.md` at its root, the agent lists the repo's courses by their titles and asks the student which one to take.
 
-Run `npx @agentschools/course-spec lint` at the repo's root to check every course in it. It also checks that courses don't nest and that their names and URLs are unique.
+Run `npx @agentschools/course-spec@latest lint` at the repo's root to check every course in it. It also checks that courses don't nest and that their names and URLs are unique.
 
 ## COURSE.md
 

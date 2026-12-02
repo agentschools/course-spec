@@ -31,7 +31,7 @@ Then ask your agent to help you write a course.
 Check a course against the spec from its directory:
 
 ```sh
-npx @agentschools/course-spec lint
+npx @agentschools/course-spec@latest lint
 ```
 
 It reports problems with a file and line, like an unknown frontmatter key, an exercise without a `#` title, or a quiz without a correct choice, and exits with an error when it finds any. Pass a path to check a course elsewhere, or a single-file course's Markdown file. In a repo with several courses, it checks every course in the directory. Schools can call the same checks with `lintCourse` and `lintCourses` from the package, and parse a lesson's quizzes and other interactive components with `parseComponents`.
