@@ -27,7 +27,7 @@ npm install @agentschools/course-spec
 
 Git installs (`github:agentschools/course-spec#<commit sha>`) still work because `dist/` is committed. Cloudflare Dev School installs it that way for now.
 
-`exports` points at the compiled JavaScript in `dist/` (with type declarations), `SPEC.md`, and `schemas/`, so it works in plain Node as well as bundlers. Node won't strip TypeScript types from files in `node_modules`, which is why `dist/` exists. `zod` is a peer dependency and `yaml` is a dependency. Authors can run the linter without installing anything: `npx @agentschools/course-spec lint`. Cloudflare Dev School (https://github.com/agentschools/cfdev.school) is the first consumer.
+`exports` points at the compiled JavaScript in `dist/` (with type declarations), `SPEC.md`, and `schemas/`, so it works in plain Node as well as bundlers. Node won't strip TypeScript types from files in `node_modules`, which is why `dist/` exists. `zod` is a peer dependency and `yaml` is a dependency. Authors can run the linter without installing anything: `npx @agentschools/course-spec@latest lint`. Docs use the `@latest` suffix so `npx` doesn't reuse an older copy from its cache. Cloudflare Dev School (https://github.com/agentschools/cfdev.school) is the first consumer.
 
 ## Scripts
 
