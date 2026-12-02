@@ -19,13 +19,15 @@ Nothing here may depend on a particular school. School-specific behavior (defaul
 
 ## Consumers
 
-Schools install this as a git dependency, not from npm (nothing is published):
+Schools install it from npm:
 
-```json
-"@agentschools/course-spec": "github:agentschools/course-spec#<commit sha>"
+```sh
+npm install @agentschools/course-spec
 ```
 
-`exports` points at the compiled JavaScript in `dist/` (with type declarations), `SPEC.md`, and `schemas/`, so it works in plain Node as well as bundlers. Node won't strip TypeScript types from files in `node_modules`, which is why `dist/` exists. `zod` is a peer dependency and `yaml` is a dependency. Authors can run the linter without installing anything: `npx github:agentschools/course-spec lint`. Cloudflare Dev School (https://github.com/agentschools/cfdev.school) is the first consumer.
+Git installs (`github:agentschools/course-spec#<commit sha>`) still work because `dist/` is committed. Cloudflare Dev School installs it that way for now.
+
+`exports` points at the compiled JavaScript in `dist/` (with type declarations), `SPEC.md`, and `schemas/`, so it works in plain Node as well as bundlers. Node won't strip TypeScript types from files in `node_modules`, which is why `dist/` exists. `zod` is a peer dependency and `yaml` is a dependency. Authors can run the linter without installing anything: `npx @agentschools/course-spec lint`. Cloudflare Dev School (https://github.com/agentschools/cfdev.school) is the first consumer.
 
 ## Scripts
 
