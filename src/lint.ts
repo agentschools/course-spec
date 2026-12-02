@@ -4,6 +4,7 @@ import { parseComponents } from "./components.js";
 import type { ComponentRule } from "./components.js";
 import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
 import { courseFrontmatterSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
+import type { CourseFrontmatter } from "./schemas.js";
 
 /**
  * Checks a course against SPEC.md. Takes the course's files as paths relative
@@ -26,6 +27,8 @@ export type LintRule =
   | "frontmatter-syntax"
   | "course-frontmatter"
   | "course-title"
+  | "nested-course"
+  | "duplicate-course"
   | "no-exercises"
   | "exercise-frontmatter"
   | "exercise-title"
@@ -37,11 +40,67 @@ export const COURSE_FILE = "COURSE.md";
 const exerciseFile = /^exercises\/[^/]+\.md$/;
 
 export function lintCourse(files: Readonly<Record<string, string>>): LintProblem[] {
+  return checkCourse(files).problems;
+}
+
+/**
+ * Checks every course in a repo. Takes the repo's files as paths relative to
+ * its root, like lintCourse. A course is a directory with a `COURSE.md`; one
+ * at the root is the repo's only course. Also checks that courses don't nest
+ * and that their names and URLs are unique.
+ */
+export function lintCourses(files: Readonly<Record<string, string>>): LintProblem[] {
+  const dirs = Object.keys(files)
+    .filter((path) => path === COURSE_FILE || path.endsWith(`/${COURSE_FILE}`))
+    .map((path) => path.slice(0, -COURSE_FILE.length))
+    .sort();
+
+  if (dirs.length === 0) {
+    return [{ file: COURSE_FILE, line: 1, rule: "course-missing", message: "Add a COURSE.md at the root of the course." }];
+  }
+
+  const problems: LintProblem[] = [];
+  const names = new Map<string, string>();
+  const urls = new Map<string, string>();
+
+  for (const dir of dirs) {
+    const file = `${dir}${COURSE_FILE}`;
+    // dirs is sorted, so the last match is the closest.
+    const parent = dirs.filter((other) => other !== dir && dir.startsWith(other)).pop();
+    if (parent !== undefined) {
+      const where = parent === "" ? "the repo's root" : parent.slice(0, -1);
+      problems.push({ file, line: 1, rule: "nested-course", message: `This course is inside the course at ${where}. Courses can't contain other courses.` });
+    }
+
+    const course: Record<string, string> = {};
+    for (const [path, contents] of Object.entries(files)) {
+      if (path.startsWith(dir)) course[path.slice(dir.length)] = contents;
+    }
+    const result = checkCourse(course);
+    for (const problem of result.problems) problems.push({ ...problem, file: `${dir}${problem.file}` });
+
+    // Schools key progress by URL, so two courses with one URL would share it.
+    const { name, metadata } = result.frontmatter ?? {};
+    for (const [kind, value, seen] of [["name", name, names], ["metadata.url", metadata?.url, urls]] as const) {
+      if (value === undefined) continue;
+      const first = seen.get(value);
+      if (first !== undefined) {
+        problems.push({ file, line: 1, rule: "duplicate-course", message: `The ${kind} "${value}" is already used by ${first}.` });
+      } else {
+        seen.set(value, file);
+      }
+    }
+  }
+
+  return problems;
+}
+
+function checkCourse(files: Readonly<Record<string, string>>): { problems: LintProblem[]; frontmatter?: CourseFrontmatter } {
   const problems: LintProblem[] = [];
   const course = files[COURSE_FILE];
 
   if (course === undefined) {
-    return [{ file: COURSE_FILE, line: 1, rule: "course-missing", message: "Add a COURSE.md at the root of the course." }];
+    return { problems: [{ file: COURSE_FILE, line: 1, rule: "course-missing", message: "Add a COURSE.md at the root of the course." }] };
   }
 
   const courseBody = checkFrontmatter(COURSE_FILE, course, courseFrontmatterSchema, "course-frontmatter", problems, true);
@@ -106,7 +165,7 @@ export function lintCourse(files: Readonly<Record<string, string>>): LintProblem
     }
   }
 
-  return problems;
+  return { problems, frontmatter: courseBody.data as CourseFrontmatter | undefined };
 }
 
 /** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */
@@ -120,7 +179,7 @@ function checkComponents(file: string, body: string, offset: number, slug: strin
   }
 }
 
-/** Validates a file's frontmatter, adding any problems, and returns the body after it. */
+/** Validates a file's frontmatter, adding any problems, and returns the body after it, with the frontmatter's data when it's valid. */
 function checkFrontmatter(
   file: string,
   source: string,
@@ -128,7 +187,7 @@ function checkFrontmatter(
   rule: LintRule,
   problems: LintProblem[],
   required: boolean,
-): { text: string; offset: number } {
+): { text: string; offset: number; data?: unknown } {
   const lines = source.split(/\r?\n/);
 
   if (lines[0] !== "---") {
@@ -180,7 +239,7 @@ function checkFrontmatter(
     }
   }
 
-  return body;
+  return result.success ? { ...body, data: result.data } : body;
 }
 
 /** ATX headings outside fenced code blocks, with 1-based line numbers in the original file. */

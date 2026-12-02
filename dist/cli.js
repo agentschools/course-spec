@@ -1,33 +1,36 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { COURSE_FILE, lintCourse } from "./lint.js";
-const usage = "Usage: course-spec lint [path]\n\nChecks the course at path (a directory, or a single-file course's Markdown file) against the spec. Defaults to the current directory.";
-/** Reads the files lintCourse looks at: COURSE.md and exercises/*.md. */
-function readCourse(path) {
-    if (statSync(path).isFile()) {
-        // A single-file course can have any filename at its URL.
-        return { singleFile: true, files: { [COURSE_FILE]: readFileSync(path, "utf8") } };
-    }
-    const files = {};
-    const course = join(path, COURSE_FILE);
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import { COURSE_FILE, lintCourse, lintCourses } from "./lint.js";
+const usage = "Usage: course-spec lint [path]\n\nChecks every course in path (a directory, or a single-file course's Markdown file) against the spec. Defaults to the current directory.";
+/** Whether lintCourses looks at a path: every COURSE.md and exercises/*.md. */
+function isCourseFile(path) {
+    return basename(path) === COURSE_FILE || (path.endsWith(".md") && basename(dirname(path)) === "exercises");
+}
+/**
+ * The paths of course files in dir, relative to it. In a git repo, these are
+ * the files git doesn't ignore, so build output doesn't count. Otherwise,
+ * every file outside node_modules and dot-directories.
+ */
+function coursePaths(dir) {
+    let paths;
     try {
-        files[COURSE_FILE] = readFileSync(course, "utf8");
+        const output = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+        paths = output.split("\0").filter((path) => path && existsSync(join(dir, path)));
     }
     catch {
-        // lintCourse reports the missing file.
+        paths = walk(dir, "");
     }
-    try {
-        for (const entry of readdirSync(join(path, "exercises"), { withFileTypes: true })) {
-            if (entry.isFile() && entry.name.endsWith(".md")) {
-                files[`exercises/${entry.name}`] = readFileSync(join(path, "exercises", entry.name), "utf8");
-            }
-        }
-    }
-    catch {
-        // No exercises/ directory: a single-file course.
-    }
-    return { singleFile: false, files };
+    return paths.filter(isCourseFile);
+}
+function walk(root, dir) {
+    return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+        const path = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory())
+            return entry.name === "node_modules" || entry.name.startsWith(".") ? [] : walk(root, path);
+        return entry.isFile() ? [path] : [];
+    });
 }
 function main(args) {
     const [command, path = ".", ...rest] = args;
@@ -35,20 +38,28 @@ function main(args) {
         console.error(usage);
         return 2;
     }
-    let course;
+    let files;
+    let singleFile = false;
     try {
-        course = readCourse(path);
+        if (statSync(path).isFile()) {
+            // A single-file course can have any filename at its URL.
+            singleFile = true;
+            files = { [COURSE_FILE]: readFileSync(path, "utf8") };
+        }
+        else {
+            files = Object.fromEntries(coursePaths(path).map((file) => [file, readFileSync(join(path, file), "utf8")]));
+        }
     }
     catch {
         console.error(`${path}: no such file or directory`);
         return 2;
     }
     const display = (file) => {
-        const full = course.singleFile ? path : join(path, file);
+        const full = singleFile ? path : join(path, file);
         const shown = relative(".", full);
         return shown.startsWith("..") ? resolve(full) : shown;
     };
-    const problems = lintCourse(course.files);
+    const problems = singleFile ? lintCourse(files) : lintCourses(files);
     for (const { file, line, rule, message } of problems) {
         console.log(`${display(file)}:${line}: ${message} (${rule})`);
     }
@@ -56,8 +67,10 @@ function main(args) {
         console.log(`\n${problems.length} ${problems.length === 1 ? "problem" : "problems"} found.`);
         return 1;
     }
-    const count = Object.keys(course.files).length;
-    console.log(`No problems found in ${count} ${count === 1 ? "file" : "files"}.`);
+    const count = Object.keys(files).length;
+    const courses = Object.keys(files).filter((file) => basename(file) === COURSE_FILE).length;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    console.log(`No problems found in ${courses > 1 ? `${plural(courses, "course")}, ` : ""}${plural(count, "file")}.`);
     return 0;
 }
 process.exitCode = main(process.argv.slice(2));
