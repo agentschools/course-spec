@@ -32,6 +32,7 @@ Schools install this as a git dependency, not from npm (nothing is published):
 - `script/test`: typecheck (`tsc --noEmit`), check that `dist/` matches a fresh build, then `vitest run`. No code linter is configured.
 - `npm run build`: rebuild `dist/`. Run it and commit the result whenever `src/` changes.
 - `.github/workflows/ci.yml` runs `script/test` on pushes to `main` and on pull requests.
+- `.github/workflows/publish.yml` publishes to npm as `@agentschools/course-spec` when a GitHub release is published. It uses npm trusted publishing (OIDC, no token) and fails unless the tag is `v` plus the `package.json` version. To release: bump `version` in `package.json` on a branch, merge it, then `gh release create v<version> --generate-notes`.
 
 ## Style
 
