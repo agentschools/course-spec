@@ -26,6 +26,56 @@ npx skills add agentschools/course-spec
 
 Then ask your agent to help you write a course.
 
+## Add interactive components
+
+Interactive components mark the moments where the student answers something. They're `course-*` tags in an exercise's Markdown. Each school decides how to show them, as buttons, drag-and-drop, or plain chat. There are four:
+
+A `course-question` ends a section with an open question that leads into the next one:
+
+```html
+<course-question id="cache-plan">
+  <prompt>Which pages on your site change often enough that they shouldn't be cached?</prompt>
+  <goal>Use the student's answer to pick the routes the next section adds cache headers to.</goal>
+</course-question>
+```
+
+A `course-quiz` is multiple choice, true/false, or short answer:
+
+```html
+<course-quiz id="max-age" required>
+  <prompt>A response has a Cache-Control header of max-age=60. How long can a browser reuse it without asking the server?</prompt>
+  <choice id="sixty-seconds" correct>60 seconds</choice>
+  <choice id="sixty-minutes" feedback="max-age is in seconds.">60 minutes</choice>
+  <choice id="never" feedback="That's no-store.">It can't reuse it</choice>
+</course-quiz>
+```
+
+A `course-matching` matches items to targets:
+
+```html
+<course-matching id="status-codes">
+  <prompt>Match each status code to what it means.</prompt>
+  <target id="ok">Success</target>
+  <target id="not-modified">Use your cached copy</target>
+  <item match="ok">200</item>
+  <item match="not-modified">304</item>
+</course-matching>
+```
+
+A `course-teach-back` asks the student to explain something in their own words:
+
+```html
+<course-teach-back id="explain-caching">
+  <prompt>How would you explain to a teammate why the home page loaded faster the second time?</prompt>
+  <rubric>
+    <criterion>The browser reused its cached copy instead of downloading the page again.</criterion>
+    <criterion>The Cache-Control header told it how long that copy stays fresh.</criterion>
+  </rubric>
+</course-teach-back>
+```
+
+See [Interactive components](SPEC.md#interactive-components) in the spec for every attribute, the limits, how schools hide answers, and how schools can add their own components.
+
 ## Check a course
 
 Check a course against the spec from its directory:
@@ -54,6 +104,8 @@ npx skills add agentschools/course-spec
 
 - [SPEC.md](SPEC.md): the format
 - [skills/create-course](skills/create-course/SKILL.md): an [Agent Skill](https://agentskills.io) for writing a course with your agent
+- [skills/create-lesson](skills/create-lesson/SKILL.md): an Agent Skill for writing one exercise, used by `create-course`
+- [skills/assessment-quizzes](skills/assessment-quizzes/SKILL.md): an Agent Skill for writing quizzes and other checks of understanding
 - [skills/learning-companion](skills/learning-companion/SKILL.md): an Agent Skill for learning from an existing course or tutorial while your agent implements it
 - [AGENTS.md](AGENTS.md): how this repo is set up, for contributors and their agents
 

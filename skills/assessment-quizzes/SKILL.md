@@ -11,6 +11,8 @@ description: >-
   pre-course assessments.
 ---
 
+In a course in the COURSE.md format, write each check as an interactive component, described under "Interactive components" in https://raw.githubusercontent.com/agentschools/course-spec/main/SPEC.md: a `course-quiz` for multiple choice, true/false, or short answer with one clear answer, a `course-matching` for matching items to targets, and a `course-teach-back` when the answer is an explanation. Give choices `feedback` that explains the mistake, and run `npx @agentschools/course-spec@latest lint` on the course afterward.
+
 If the quiz is part of a learning course (such as after a reading section):
 - Never ask a question about something not yet taught. Ask questions that can deepen understanding of the given topic.
 - Don't make the questions just about whether the person remembers some facts.  For example, if numbers are involved, you can repeat the numbers as part of the question.
