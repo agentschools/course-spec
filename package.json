@@ -1,6 +1,6 @@
 {
   "name": "@agentschools/course-spec",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A school-agnostic format for authoring portable course material that AI agents teach.",
   "license": "MIT",
   "repository": {
