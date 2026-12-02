@@ -7,9 +7,32 @@ This document is for course authors and for schools: the apps that track student
 ## Where to host it
 
 - A public git repo, for any course: `COURSE.md` at the root, and one Markdown file per exercise in `exercises/`. Students' agents clone it.
+- A directory in a public git repo, to keep several courses in one repo. See [Several courses in one repo](#several-courses-in-one-repo).
 - A single Markdown file at any https URL, for a smaller course: a `COURSE.md` whose `##` sections are its exercises.
 
-Private repos, and courses in a subdirectory of a repo, aren't supported yet.
+Private repos aren't supported yet.
+
+### Several courses in one repo
+
+Each course is a directory with its own `COURSE.md` and `exercises/`, at any depth:
+
+```text
+acme-courses/
+└── courses/
+    ├── durable-objects/
+    │   ├── COURSE.md
+    │   └── exercises/
+    └── kv/
+        ├── COURSE.md
+        └── exercises/
+```
+
+- Courses can't contain other courses, so a repo with courses in directories has no `COURSE.md` at its root.
+- Each course's `name` is unique in the repo. Naming its directory after its `name` keeps courses easy to find.
+- Set each course's `metadata.url`, for example to its directory's page: `https://github.com/acme/acme-courses/tree/main/courses/kv`. Otherwise its URL depends on how the student found it.
+- Students can give their agent a course's directory URL or the repo's URL. From a directory URL, the agent clones the repo and opens that directory: the path after `/tree/<branch>/` on GitHub, or `/-/tree/<branch>/` on GitLab. If the branch name might contain slashes, match it against the repo's branches (`git ls-remote --heads <repo>`). From a repo URL with no `COURSE.md` at its root, the agent lists the repo's courses by their titles and asks the student which one to take.
+
+Run `npx @agentschools/course-spec lint` at the repo's root to check every course in it. It also checks that courses don't nest and that their names and URLs are unique.
 
 ## COURSE.md
 
@@ -31,7 +54,7 @@ What the course covers and who it's for, in a paragraph or two.
 - `description`: what the course teaches and who it's for, at most 1,024 characters.
 - `metadata`: optional string keys and values. Two are defined:
   - `author`: who wrote the course, shown to students.
-  - `url`: the course's canonical URL. Schools key students' progress by the course's URL, so set this if the course might move or get linked to in more than one way. Otherwise it's the URL the student gave their agent.
+  - `url`: the course's canonical URL. Schools key students' progress by the course's URL, so set this if the course might move or get linked to in more than one way. Otherwise it's the URL the student gave their agent. Set it for every course in a repo with several courses (see [Several courses in one repo](#several-courses-in-one-repo)), and make it unique.
 - `license` and `compatibility` (prerequisites: accounts, tools, or other courses, at most 500 characters): optional, as in an Agent Skill's `SKILL.md`.
 - No other keys. Schools may reject unknown ones, so a typo fails loudly instead of being ignored.
 - Then a `# Title` and an introduction: what the course is about, who it's for, and what the student will end up with. Don't repeat the list of exercises; schools usually show it next to the introduction.

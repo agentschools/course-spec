@@ -13,6 +13,13 @@ export interface LintProblem {
     rule: LintRule;
     message: string;
 }
-export type LintRule = "course-missing" | "frontmatter-syntax" | "course-frontmatter" | "course-title" | "no-exercises" | "exercise-frontmatter" | "exercise-title" | "exercise-slug" | "duplicate-slug" | ComponentRule;
+export type LintRule = "course-missing" | "frontmatter-syntax" | "course-frontmatter" | "course-title" | "nested-course" | "duplicate-course" | "no-exercises" | "exercise-frontmatter" | "exercise-title" | "exercise-slug" | "duplicate-slug" | ComponentRule;
 export declare const COURSE_FILE = "COURSE.md";
 export declare function lintCourse(files: Readonly<Record<string, string>>): LintProblem[];
+/**
+ * Checks every course in a repo. Takes the repo's files as paths relative to
+ * its root, like lintCourse. A course is a directory with a `COURSE.md`; one
+ * at the root is the repo's only course. Also checks that courses don't nest
+ * and that their names and URLs are unique.
+ */
+export declare function lintCourses(files: Readonly<Record<string, string>>): LintProblem[];

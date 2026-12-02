@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lintCourse } from "./lint.js";
+import { lintCourse, lintCourses } from "./lint.js";
 
 const course = `---
 name: durable-objects
@@ -147,6 +147,64 @@ describe("lintCourse", () => {
     const misplaced = `${course}\n## One\n\n${question("q")}\nMore.\n\n## Two\n`;
     expect(lintCourse({ "COURSE.md": misplaced })).toEqual([
       expect.objectContaining({ file: "COURSE.md", line: 12, rule: "component-placement" }),
+    ]);
+  });
+});
+
+const withUrl = (name: string, url = `https://github.com/acme/courses/tree/main/courses/${name}`) =>
+  `---\nname: ${name}\ndescription: "x"\nmetadata:\n  url: ${url}\n---\n\n# ${name}\n`;
+
+describe("lintCourses", () => {
+  it("passes a repo with one course at its root", () => {
+    expect(lintCourses({ "COURSE.md": course, "exercises/01-a.md": exercise("A") })).toEqual([]);
+  });
+
+  it("checks every course in a repo, with repo-relative paths", () => {
+    expect(
+      lintCourses({
+        "README.md": "# Courses",
+        "courses/kv/COURSE.md": withUrl("kv"),
+        "courses/kv/exercises/01-a.md": exercise("A"),
+        "courses/workers/COURSE.md": course,
+        "courses/workers/exercises/01-a.md": "no title",
+      }),
+    ).toEqual([
+      expect.objectContaining({ file: "courses/workers/exercises/01-a.md", rule: "exercise-title" }),
+    ]);
+  });
+
+  it("requires a course", () => {
+    expect(lintCourses({ "README.md": "# Courses" })).toEqual([expect.objectContaining({ file: "COURSE.md", rule: "course-missing" })]);
+  });
+
+  it("doesn't allow courses inside courses", () => {
+    expect(
+      lintCourses({
+        "COURSE.md": course,
+        "exercises/01-a.md": exercise("A"),
+        "kv/COURSE.md": withUrl("kv"),
+        "kv/exercises/01-a.md": exercise("A"),
+        "kv/more/COURSE.md": withUrl("more"),
+        "kv/more/exercises/01-a.md": exercise("A"),
+      }),
+    ).toEqual([
+      { file: "kv/COURSE.md", line: 1, rule: "nested-course", message: "This course is inside the course at the repo's root. Courses can't contain other courses." },
+      expect.objectContaining({ file: "kv/more/COURSE.md", rule: "nested-course", message: expect.stringContaining("the course at kv.") }),
+    ]);
+  });
+
+  it("reports duplicate names and URLs", () => {
+    const url = "https://example.com/kv";
+    expect(
+      lintCourses({
+        "a/COURSE.md": withUrl("kv", url),
+        "a/exercises/01-a.md": exercise("A"),
+        "b/COURSE.md": withUrl("kv", url),
+        "b/exercises/01-a.md": exercise("A"),
+      }),
+    ).toEqual([
+      { file: "b/COURSE.md", line: 1, rule: "duplicate-course", message: 'The name "kv" is already used by a/COURSE.md.' },
+      { file: "b/COURSE.md", line: 1, rule: "duplicate-course", message: `The metadata.url "${url}" is already used by a/COURSE.md.` },
     ]);
   });
 });

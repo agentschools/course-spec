@@ -47,6 +47,35 @@ describe("course-spec lint", () => {
     expect(run(["lint", "kv.md"], dir)).toEqual({ status: 0, output: "No problems found in 1 file.\n" });
   });
 
+  it("lints every course in a directory, skipping node_modules and dot-directories", () => {
+    const dir = courseDir({
+      "node_modules/x/COURSE.md": "ignored",
+      ".cache/COURSE.md": "ignored",
+      "courses/kv/COURSE.md": course,
+      "courses/kv/exercises/01-a.md": "# A\n",
+      "courses/workers/COURSE.md": course.replace("kv", "workers"),
+      "courses/workers/exercises/01-a.md": "no title\n",
+    });
+    expect(run(["lint"], dir)).toEqual({
+      status: 1,
+      output: expect.stringMatching(/^courses\/workers\/exercises\/01-a\.md:1: .*\(exercise-title\)\n\n1 problem found\.\n$/),
+    });
+    expect(run(["lint", "courses/kv"], dir)).toEqual({ status: 0, output: "No problems found in 2 files.\n" });
+    writeFileSync(join(dir, "courses/workers/exercises/01-a.md"), "# A\n");
+    expect(run(["lint"], dir)).toEqual({ status: 0, output: "No problems found in 2 courses, 4 files.\n" });
+  });
+
+  it("skips files git ignores", () => {
+    const dir = courseDir({ ".gitignore": "dist/\n", "COURSE.md": course, "exercises/01-a.md": "# A\n", "dist/kv/COURSE.md": course });
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    expect(run(["lint"], dir)).toEqual({ status: 0, output: "No problems found in 2 files.\n" });
+  });
+
+  it("reports a missing COURSE.md in the path it was given", () => {
+    const dir = courseDir({ "courses/README.md": "# Courses\n" });
+    expect(run(["lint", "courses"], dir)).toMatchObject({ status: 1, output: expect.stringContaining("courses/COURSE.md:1:") });
+  });
+
   it("exits 2 with usage for an unknown command or missing path", () => {
     expect(run([], tmpdir())).toMatchObject({ status: 2, output: expect.stringContaining("Usage: course-spec lint") });
     expect(run(["lint", "does-not-exist"], tmpdir())).toMatchObject({ status: 2, output: expect.stringContaining("no such file") });
