@@ -8,6 +8,12 @@ import { courseFrontmatterSchema, courseNameSchema, exerciseFrontmatterSchema, e
 // SPEC.md describes the format in prose. These check its claims and examples
 // against the code, so the two can't drift apart.
 const spec = readFileSync(new URL("../SPEC.md", import.meta.url), "utf8");
+const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+
+/** Every ```html example in a document that contains a component. */
+function componentExamples(doc: string): string[] {
+  return [...doc.matchAll(/```html\n([\s\S]*?)```/g)].map(([, html]) => html!).filter((html) => html.includes("<course-"));
+}
 
 /** Frontmatter of every ```markdown example in the spec, by its title. */
 function exampleFrontmatter(): { title: string; data: unknown }[] {
@@ -50,7 +56,7 @@ describe("SPEC.md", () => {
 
 describe("SPEC.md components", () => {
   it("has component examples that parse without problems", () => {
-    const examples = [...spec.matchAll(/```html\n([\s\S]*?)```/g)].map(([, html]) => html!).filter((html) => html.includes("<course-"));
+    const examples = componentExamples(spec);
     expect(examples.length).toBeGreaterThanOrEqual(COMPONENT_TAGS.length);
     for (const tag of COMPONENT_TAGS) expect(examples.some((html) => html.startsWith(`<${tag}`)), tag).toBe(true);
     for (const html of examples) expect(parseComponents(html).problems, html).toEqual([]);
@@ -62,6 +68,14 @@ describe("SPEC.md components", () => {
     expect(spec).toContain(`Prompts can be up to ${prompt.toLocaleString("en-US")} characters`);
     expect(spec).toContain(`can be up to ${plainText}.`);
     expect(spec).toContain(`can be up to ${longText.toLocaleString("en-US")}.`);
+  });
+});
+
+describe("README.md components", () => {
+  it("has one example of each component, and they parse without problems", () => {
+    const examples = componentExamples(readme);
+    for (const tag of COMPONENT_TAGS) expect(examples.filter((html) => html.startsWith(`<${tag}`)), tag).toHaveLength(1);
+    for (const html of examples) expect(parseComponents(html).problems, html).toEqual([]);
   });
 });
 

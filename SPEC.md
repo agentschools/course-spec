@@ -4,6 +4,17 @@ A course is a short series of exercises that a student's AI coding agent teaches
 
 This document is for course authors and for schools: the apps that track students' progress through courses. Schools can add their own rules on top, like a default interview or an API for reporting progress, but a course that follows this format should work in any of them. Schools can validate frontmatter with the [JSON Schemas](https://github.com/agentschools/course-spec/tree/main/schemas) in this repo, and anyone can check a whole course with `npx @agentschools/course-spec@latest lint`.
 
+- [Where to host it](#where-to-host-it)
+- [COURSE.md](#coursemd)
+- [Exercises](#exercises)
+- [The interview](#the-interview)
+- [Personalize every exercise](#personalize-every-exercise)
+- [Make every exercise checkable](#make-every-exercise-checkable)
+- [Involve the student](#involve-the-student)
+- [Interactive components](#interactive-components): [questions](#questions), [quizzes](#quizzes), [matching](#matching), and [teach-backs](#teach-backs)
+- [Cleanup](#cleanup)
+- [Examples](#examples)
+
 ## Where to host it
 
 - A public git repo, for any course: `COURSE.md` at the root, and one Markdown file per exercise in `exercises/`. Students' agents clone it.
