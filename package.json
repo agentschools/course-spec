@@ -1,9 +1,17 @@
 {
   "name": "@agentschools/course-spec",
-  "private": true,
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "A school-agnostic format for authoring portable course material that AI agents teach.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agentschools/course-spec.git"
+  },
+  "homepage": "https://github.com/agentschools/course-spec#readme",
+  "bugs": "https://github.com/agentschools/course-spec/issues",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {
