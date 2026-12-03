@@ -12,6 +12,7 @@ This document is for course authors and for schools: the apps that track student
 - [Make every exercise checkable](#make-every-exercise-checkable)
 - [Involve the student](#involve-the-student)
 - [Interactive components](#interactive-components): [questions](#questions), [quizzes](#quizzes), [matching](#matching), and [teach-backs](#teach-backs)
+- [Videos](#videos)
 - [Cleanup](#cleanup)
 - [Examples](#examples)
 
@@ -305,6 +306,38 @@ Linting fails on a `course-*` tag that isn't a spec component or a valid custom 
 Schools are forgiving instead, so components can grow without breaking older schools. A school ignores attributes and children it doesn't know, and passes a component it doesn't know, or one with errors, to the agent as text.
 
 Because older schools ignore what they don't know, new attributes and children should be optional additions. A change that would mean something different to an older school, like allowing two correct choices, needs a new attribute or a new component instead.
+
+## Videos
+
+Exercises can include videos stored in the course: `.mp4`, `.webm`, or `.mov` files, anywhere in the course's directory. Each video can have a transcript, so the student's agent knows what the video says and shows and can help the student with it.
+
+A transcript is a [WebVTT](https://www.w3.org/TR/webvtt1/) file next to its video, with the same name and a `.vtt` extension:
+
+```text
+bake-a-cake/
+├── COURSE.md
+├── assets/
+│   ├── prepare-the-batter.mp4
+│   └── prepare-the-batter.vtt
+└── exercises/
+    └── 03-prepare-the-batter.md
+```
+
+- Transcripts are optional, and each video has at most one.
+- When an exercise links to or embeds a video, the student's agent reads its transcript before teaching that part. In a single-file course, the transcript's URL is the video's URL with `.vtt` in place of its extension.
+- Add cues for anything important the video shows but doesn't say, like code, a command's output, or where to click, for example `[The terminal shows: Deployed to https://counter.example.workers.dev]`. The agent can't watch the video.
+- Embed the video with a `<track>` that points at its transcript, so browsers show it as captions. Add a link to the video too, since GitHub and other Markdown viewers strip `<video>`.
+- A video doesn't replace the body. The tutorial's steps are still written out, so a student who doesn't watch can follow them.
+
+```html
+<video controls preload="metadata" src="../assets/prepare-the-batter.mp4">
+  <track kind="captions" src="../assets/prepare-the-batter.vtt" srclang="en" label="English" default>
+</video>
+
+[Watch the video](../assets/prepare-the-batter.mp4)
+```
+
+Linting fails on a `.vtt` file that doesn't start with `WEBVTT`, or that has no video next to it with the same name.
 
 ## Cleanup
 

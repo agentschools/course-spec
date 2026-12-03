@@ -71,6 +71,13 @@ describe("course-spec lint", () => {
     expect(run(["lint"], dir)).toEqual({ status: 0, output: "No problems found in 2 files.\n" });
   });
 
+  it("checks transcripts next to videos", () => {
+    const dir = courseDir({ "COURSE.md": course, "exercises/01-a.md": "# A\n", "assets/intro.mp4": "\0binary", "assets/intro.vtt": "WEBVTT\n" });
+    expect(run(["lint"], dir)).toEqual({ status: 0, output: "No problems found in 4 files.\n" });
+    writeFileSync(join(dir, "assets/intro.vtt"), "not a transcript\n");
+    expect(run(["lint"], dir)).toMatchObject({ status: 1, output: expect.stringContaining("assets/intro.vtt:1: ") });
+  });
+
   it("reports a missing COURSE.md in the path it was given", () => {
     const dir = courseDir({ "courses/README.md": "# Courses\n" });
     expect(run(["lint", "courses"], dir)).toMatchObject({ status: 1, output: expect.stringContaining("courses/COURSE.md:1:") });

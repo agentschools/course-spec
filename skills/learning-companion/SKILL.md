@@ -15,6 +15,8 @@ Help the learner understand what they build, why the products fit the use case, 
 
 Read the supplied tutorial and its agent instructions before acting. For a COURSE.md course, read the format: https://raw.githubusercontent.com/agentschools/course-spec/main/SPEC.md.
 
+When a section links to or embeds a video, read its transcript before teaching that part: in a COURSE.md course, the `.vtt` file next to the video with the same name. Use it to explain what the video covers and to point the learner to specific moments. Without a transcript, say you can't see the video's contents.
+
 Follow the material's objectives, sequence, activities, and completion requirements, along with the school's instructions when present.
 
 Reuse interview answers, prior progress, and the learner's stated goals. If their goal or relevant prerequisite knowledge is unclear, ask briefly for the missing context. Use the course or school's interview when provided, avoiding questions already answered. Use the answers to choose examples and explanation depth. Adjust explanations when the learner asks for less code, more depth, or a different pace.

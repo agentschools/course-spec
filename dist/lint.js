@@ -1,6 +1,6 @@
 import { LineCounter, parseDocument, isMap, isScalar } from "yaml";
 import { parseComponents } from "./components.js";
-import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
+import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, isVideoPath, slugFromHeading, transcriptPathForVideo } from "./rules.js";
 import { courseFrontmatterSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
 export const COURSE_FILE = "COURSE.md";
 const exerciseFile = /^exercises\/[^/]+\.md$/;
@@ -122,7 +122,26 @@ function checkCourse(files) {
             seen.set(slug, file === COURSE_FILE ? `the section on line ${line}` : file);
         }
     }
+    checkTranscripts(files, problems);
     return { problems, frontmatter: courseBody.data };
+}
+/** Adds problems with `.vtt` transcripts: each is WebVTT, next to a video with the same name. */
+function checkTranscripts(files, problems) {
+    const transcripts = new Set(Object.keys(files).filter(isVideoPath).map(transcriptPathForVideo));
+    for (const file of Object.keys(files).filter((path) => path.endsWith(".vtt")).sort()) {
+        // A WebVTT file starts with "WEBVTT", after an optional byte order mark, then a space, tab, or line break.
+        if (!/^\uFEFF?WEBVTT(?:[ \t\r\n]|$)/.test(files[file])) {
+            problems.push({ file, line: 1, rule: "transcript-format", message: 'Start the transcript with a "WEBVTT" line: transcripts are WebVTT files.' });
+        }
+        if (!transcripts.has(file)) {
+            problems.push({
+                file,
+                line: 1,
+                rule: "transcript-video",
+                message: `Put this transcript next to its video, with the same name: a video named ${file.slice(0, -".vtt".length)}.mp4, .webm, or .mov.`,
+            });
+        }
+    }
 }
 /** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */
 function checkComponents(file, body, offset, slug, problems) {

@@ -76,6 +76,26 @@ A `course-teach-back` asks the student to explain something in their own words:
 
 See [Interactive components](SPEC.md#interactive-components) in the spec for every attribute, the limits, how schools hide answers, and how schools can add their own components.
 
+## Add videos and transcripts
+
+Exercises can include videos. Put a [WebVTT](https://www.w3.org/TR/webvtt1/) transcript next to each one, with the same name, and students' agents read it to help with what the video covers:
+
+```text
+assets/
+├── prepare-the-batter.mp4
+└── prepare-the-batter.vtt
+```
+
+Embed the video with the transcript as its captions:
+
+```html
+<video controls preload="metadata" src="../assets/prepare-the-batter.mp4">
+  <track kind="captions" src="../assets/prepare-the-batter.vtt" srclang="en" label="English" default>
+</video>
+```
+
+See [Videos](SPEC.md#videos) in the spec, and the [Bake a cake](https://github.com/zeke/bake-a-cake) course for a working example.
+
 ## Check a course
 
 Check a course against the spec from its directory:

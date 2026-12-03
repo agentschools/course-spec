@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   compareExerciseFilenames,
   exerciseSlugFromFilename,
+  isVideoPath,
   slugFromHeading,
+  transcriptPathForVideo,
   titleFromMarkdown,
   withInterviewFirst,
 } from "./rules.js";
@@ -59,5 +61,17 @@ describe("withInterviewFirst", () => {
     const result = withInterviewFirst([{ slug: "deploy" }], implicit);
     expect(result[0]).toEqual({ slug: "interview", implicit: true });
     expect(result.map((exercise) => exercise.slug)).toEqual(["interview", "deploy"]);
+  });
+});
+
+describe("videos and transcripts", () => {
+  it("recognizes video files by extension", () => {
+    expect(["a.mp4", "a.webm", "a.MOV"].map(isVideoPath)).toEqual([true, true, true]);
+    expect(["a.vtt", "a.png", "mp4"].map(isVideoPath)).toEqual([false, false, false]);
+  });
+
+  it("puts a video's transcript next to it, with the same name", () => {
+    expect(transcriptPathForVideo("assets/intro.mp4")).toBe("assets/intro.vtt");
+    expect(transcriptPathForVideo("assets/v1.2/intro.take-2.webm")).toBe("assets/v1.2/intro.take-2.vtt");
   });
 });

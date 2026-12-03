@@ -41,3 +41,4 @@ When working on a lesson independently, read the existing COURSE.md and relevant
 
 - lesson titles should focus on the use case/what will be accomplished instead of product specifics
 - visual aids like architecture diagrams
+- a short video for a step that's easier to show than describe, with a WebVTT transcript next to it (see "Videos" in the spec). Keep the steps written out in the body too.
