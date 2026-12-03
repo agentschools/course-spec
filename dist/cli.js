@@ -3,10 +3,15 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { COURSE_FILE, lintCourse, lintCourses } from "./lint.js";
+import { isVideoPath } from "./rules.js";
 const usage = "Usage: course-spec lint [path]\n\nChecks every course in path (a directory, or a single-file course's Markdown file) against the spec. Defaults to the current directory.";
-/** Whether lintCourses looks at a path: every COURSE.md and exercises/*.md. */
+/** Whether lintCourses looks at a path: every COURSE.md, exercises/*.md, transcript, and video. */
 function isCourseFile(path) {
-    return basename(path) === COURSE_FILE || (path.endsWith(".md") && basename(dirname(path)) === "exercises");
+    return basename(path) === COURSE_FILE || (path.endsWith(".md") && basename(dirname(path)) === "exercises") || path.endsWith(".vtt") || isVideoPath(path);
+}
+/** A file's contents for lintCourses. Videos are checked by name only, so they aren't read. */
+function readCourseFile(path) {
+    return isVideoPath(path) ? "" : readFileSync(path, "utf8");
 }
 /**
  * The paths of course files in dir, relative to it. In a git repo, these are
@@ -47,7 +52,7 @@ function main(args) {
             files = { [COURSE_FILE]: readFileSync(path, "utf8") };
         }
         else {
-            files = Object.fromEntries(coursePaths(path).map((file) => [file, readFileSync(join(path, file), "utf8")]));
+            files = Object.fromEntries(coursePaths(path).map((file) => [file, readCourseFile(join(path, file))]));
         }
     }
     catch {

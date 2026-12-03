@@ -149,6 +149,22 @@ describe("lintCourse", () => {
       expect.objectContaining({ file: "COURSE.md", line: 12, rule: "component-placement" }),
     ]);
   });
+
+  it("checks that transcripts are WebVTT files next to a video with the same name", () => {
+    const vtt = "WEBVTT\n\n00:00.000 --> 00:02.000\nHello.\n";
+    const base = { "COURSE.md": course, "exercises/01-a.md": exercise("A") };
+    expect(lintCourse({ ...base, "assets/intro.mp4": "", "assets/intro.vtt": vtt, "outro.webm": "", "outro.vtt": `\uFEFF${vtt}` })).toEqual([]);
+    // A transcript is optional.
+    expect(lintCourse({ ...base, "assets/intro.mov": "" })).toEqual([]);
+    expect(lintCourse({ ...base, "assets/intro.mp4": "", "assets/intro.vtt": "1\n00:00:00,000 --> 00:00:02,000\nHello.\n" })).toEqual([
+      { file: "assets/intro.vtt", line: 1, rule: "transcript-format", message: 'Start the transcript with a "WEBVTT" line: transcripts are WebVTT files.' },
+    ]);
+    expect(rules({ ...base, "assets/intro.mp4": "", "assets/intro.vtt": "WEBVTTX\n" })).toEqual(["transcript-format"]);
+    expect(lintCourse({ ...base, "assets/intro.mp4": "", "assets/intro.en.vtt": vtt, "assets/other/intro.vtt": vtt })).toEqual([
+      expect.objectContaining({ file: "assets/intro.en.vtt", rule: "transcript-video", message: expect.stringContaining("assets/intro.en.mp4") }),
+      expect.objectContaining({ file: "assets/other/intro.vtt", rule: "transcript-video" }),
+    ]);
+  });
 });
 
 const withUrl = (name: string, url = `https://github.com/acme/courses/tree/main/courses/${name}`) =>

@@ -16,6 +16,12 @@ export declare function slugFromHeading(heading: string): string;
 export declare function compareExerciseFilenames(a: string, b: string): number;
 /** The first `# ` heading outside a fenced code block, if any. */
 export declare function titleFromMarkdown(markdown: string): string | undefined;
+/** Video files a course can store, which can each have a transcript. */
+export declare const VIDEO_EXTENSIONS: readonly [".mp4", ".webm", ".mov"];
+/** Whether a path is a video file, by its extension. */
+export declare function isVideoPath(path: string): boolean;
+/** A video's transcript: the WebVTT file next to it with the same name, so "assets/intro.mp4" is "assets/intro.vtt". */
+export declare function transcriptPathForVideo(path: string): string;
 /** Puts the interview first, adding `implicitInterview()` when the course doesn't have one. */
 export declare function withInterviewFirst<T extends {
     slug: string;

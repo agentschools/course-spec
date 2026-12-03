@@ -2,7 +2,7 @@ import { LineCounter, parseDocument, isMap, isScalar } from "yaml";
 import type { z } from "zod";
 import { parseComponents } from "./components.js";
 import type { ComponentRule } from "./components.js";
-import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
+import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, isVideoPath, slugFromHeading, transcriptPathForVideo } from "./rules.js";
 import { courseFrontmatterSchema, exerciseFrontmatterSchema, exerciseSlugSchema } from "./schemas.js";
 import type { CourseFrontmatter } from "./schemas.js";
 
@@ -10,7 +10,9 @@ import type { CourseFrontmatter } from "./schemas.js";
  * Checks a course against SPEC.md. Takes the course's files as paths relative
  * to the course root (`COURSE.md`, `exercises/01-first-object.md`) mapped to
  * their contents, and doesn't touch the filesystem, so a CLI, a Worker, or a
- * test can call it. Files other than `COURSE.md` and `exercises/*.md` are ignored.
+ * test can call it. It also checks `.vtt` transcripts, which need a video next
+ * to them with the same name. Videos' contents aren't read, so pass any string
+ * for them. Other files are ignored.
  */
 
 export interface LintProblem {
@@ -34,6 +36,8 @@ export type LintRule =
   | "exercise-title"
   | "exercise-slug"
   | "duplicate-slug"
+  | "transcript-format"
+  | "transcript-video"
   | ComponentRule;
 
 export const COURSE_FILE = "COURSE.md";
@@ -165,7 +169,28 @@ function checkCourse(files: Readonly<Record<string, string>>): { problems: LintP
     }
   }
 
+  checkTranscripts(files, problems);
+
   return { problems, frontmatter: courseBody.data as CourseFrontmatter | undefined };
+}
+
+/** Adds problems with `.vtt` transcripts: each is WebVTT, next to a video with the same name. */
+function checkTranscripts(files: Readonly<Record<string, string>>, problems: LintProblem[]): void {
+  const transcripts = new Set(Object.keys(files).filter(isVideoPath).map(transcriptPathForVideo));
+  for (const file of Object.keys(files).filter((path) => path.endsWith(".vtt")).sort()) {
+    // A WebVTT file starts with "WEBVTT", after an optional byte order mark, then a space, tab, or line break.
+    if (!/^\uFEFF?WEBVTT(?:[ \t\r\n]|$)/.test(files[file]!)) {
+      problems.push({ file, line: 1, rule: "transcript-format", message: 'Start the transcript with a "WEBVTT" line: transcripts are WebVTT files.' });
+    }
+    if (!transcripts.has(file)) {
+      problems.push({
+        file,
+        line: 1,
+        rule: "transcript-video",
+        message: `Put this transcript next to its video, with the same name: a video named ${file.slice(0, -".vtt".length)}.mp4, .webm, or .mov.`,
+      });
+    }
+  }
 }
 
 /** Adds problems with an exercise's component tags. `offset` is the number of file lines before `body`. */

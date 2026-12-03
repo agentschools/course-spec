@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
-import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading } from "./rules.js";
+import { compareExerciseFilenames, exerciseSlugFromFilename, INTERVIEW_SLUG, slugFromHeading, transcriptPathForVideo, VIDEO_EXTENSIONS } from "./rules.js";
 import { COMPONENT_TAGS, parseComponents } from "./components.js";
 import { courseFrontmatterSchema, courseNameSchema, exerciseFrontmatterSchema, exerciseSlugSchema, COMPONENT_LIMITS } from "./schemas.js";
 
@@ -51,6 +51,14 @@ describe("SPEC.md", () => {
     expect(slugFromHeading("Create a counter")).toBe("create-a-counter");
     expect(spec).toContain("`## Create a counter` is `create-a-counter`");
     expect(exerciseSlugSchema.safeParse("your-first-object").success).toBe(true);
+  });
+});
+
+describe("SPEC.md videos", () => {
+  it("names the real video extensions, and its example transcript is next to its video", () => {
+    expect(spec).toContain(`Exercises can include videos stored in the course: ${VIDEO_EXTENSIONS.map((ext) => `\`${ext}\``).join(", ").replace(/, (?=[^,]*$)/, ", or ")} files`);
+    expect(spec).toContain(`└── ${transcriptPathForVideo("prepare-the-batter.mp4")}`);
+    expect(spec).toContain(`src="../${transcriptPathForVideo("assets/prepare-the-batter.mp4")}"`);
   });
 });
 

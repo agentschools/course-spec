@@ -44,6 +44,16 @@ export function titleFromMarkdown(markdown) {
     }
     return undefined;
 }
+/** Video files a course can store, which can each have a transcript. */
+export const VIDEO_EXTENSIONS = [".mp4", ".webm", ".mov"];
+/** Whether a path is a video file, by its extension. */
+export function isVideoPath(path) {
+    return VIDEO_EXTENSIONS.some((extension) => path.toLowerCase().endsWith(extension));
+}
+/** A video's transcript: the WebVTT file next to it with the same name, so "assets/intro.mp4" is "assets/intro.vtt". */
+export function transcriptPathForVideo(path) {
+    return path.replace(/\.[^./]+$/, ".vtt");
+}
 /** Puts the interview first, adding `implicitInterview()` when the course doesn't have one. */
 export function withInterviewFirst(exercises, implicitInterview) {
     const interview = exercises.find((exercise) => exercise.slug === INTERVIEW_SLUG);
